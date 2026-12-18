@@ -3,6 +3,7 @@
 import { createContext, useContext } from 'react';
 import type { SlotEntry, TargetRef } from '@/lib/board';
 import type { Rect } from './layout';
+import { boardWords, type BoardWords } from './util';
 
 export interface StageCtx {
   theme: 'chalkboard' | 'whiteboard';
@@ -12,9 +13,11 @@ export interface StageCtx {
   instant: boolean;
   focus: TargetRef | null;
   onPoint?: (stepId: string, target: string) => void;
+  /** Board words in the lesson's language. */
+  words: BoardWords;
 }
 
-export const StageContext = createContext<StageCtx>({ theme: 'chalkboard', speed: 1, reducedMotion: false, instant: false, focus: null });
+export const StageContext = createContext<StageCtx>({ theme: 'chalkboard', speed: 1, reducedMotion: false, instant: false, focus: null, words: boardWords('en') });
 export const useStage = () => useContext(StageContext);
 
 export interface ComponentViewProps {

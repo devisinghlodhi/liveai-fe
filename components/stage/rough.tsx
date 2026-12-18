@@ -40,9 +40,9 @@ export interface RoughProps {
 }
 
 /** A Rough.js shape rendered as SVG paths, with a pen-drawing (pathLength) animation. */
-export function RoughShape({ shape, seed, stroke = 'var(--ink)', fill, strokeWidth = 2.2, roughness = 1.4, fillStyle = 'hachure', draw = true, duration = 0.7, delay = 0, className }: RoughProps) {
+export function RoughShape({ shape, seed, stroke = 'var(--ink)', fill, strokeWidth = 2.4, roughness = 0.9, fillStyle = 'solid', draw = true, duration = 0.7, delay = 0, className }: RoughProps) {
   const paths = useMemo(() => {
-    const o: Options = { seed: seedOf(seed), roughness, strokeWidth, stroke: S, fill: fill ? F : undefined, fillStyle, hachureGap: 7, fillWeight: 1.2, bowing: 1.2 };
+    const o: Options = { seed: seedOf(seed), roughness, strokeWidth, stroke: S, fill: fill ? F : undefined, fillStyle, hachureGap: 7, fillWeight: 1.2, bowing: 0.7, preserveVertices: true };
     let d;
     switch (shape.kind) {
       case 'rect':
@@ -119,4 +119,10 @@ export function RoughArrow({ points, seed, stroke = 'var(--ink)', draw = true, d
       ))}
     </g>
   );
+}
+
+/** Rounded rectangle path: Rough.js then draws it with a light, marker-like wobble. */
+export function roundedRect(x: number, y: number, w: number, h: number, r: number) {
+  const k = Math.min(r, w / 2, h / 2);
+  return `M${x + k},${y} H${x + w - k} Q${x + w},${y} ${x + w},${y + k} V${y + h - k} Q${x + w},${y + h} ${x + w - k},${y + h} H${x + k} Q${x},${y + h} ${x},${y + h - k} V${y + k} Q${x},${y} ${x + k},${y} Z`;
 }

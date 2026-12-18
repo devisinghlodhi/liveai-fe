@@ -4,8 +4,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Slot } from '@liveai/protocol';
 import type { BoardState, SlotEntry, TargetRef } from '@/lib/board';
-import { stripCuesForFallback } from './util';
-import { StageContext, type StageCtx } from './context';
+import { boardWords, stripCuesForFallback } from './util';
+import { StageContext, useStage, type StageCtx } from './context';
 import { ASIDE_INNER, slotRects, STAGE_H, STAGE_W, type Rect } from './layout';
 import { registry, StepBoundary } from './registry';
 import { RoughArrow, RoughShape } from './rough';
@@ -21,7 +21,12 @@ export interface StageProps {
   onSuggest?: (text: string) => void;
   onPoint?: (stepId: string, target: string) => void;
   overlay?: ReactNode;
+  /** The lesson's language: board words (Recap, Side note …) follow it. */
+  language?: string;
 }
+
+/** Width of the frame around the board, in screen pixels. */
+const FRAME = 6;
 
 /** Fixed 1600x900 virtual stage, scaled to fit (letterboxed). No relayout on resize. */
 export function Stage(props: StageProps) {
@@ -32,18 +37,18 @@ export function Stage(props: StageProps) {
     if (!el) return;
     const ro = new ResizeObserver(([e]) => {
       const { width, height } = e.contentRect;
-      setScale(Math.max(0.1, Math.min(width / STAGE_W, height / STAGE_H)));
+      setScale(Math.max(0.1, Math.min((width - FRAME * 2) / STAGE_W, (height - FRAME * 2) / STAGE_H)));
     });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
   const reduced = useReducedMotion() ?? false;
-  const ctx: StageCtx = { theme: props.theme, speed: props.speed, reducedMotion: reduced, instant: props.instant, focus: props.board.focus, onPoint: props.onPoint };
+  const ctx: StageCtx = { theme: props.theme, speed: props.speed, reducedMotion: reduced, instant: props.instant, focus: props.board.focus, onPoint: props.onPoint, words: boardWords(props.language) };
 
   return (
     <div ref={outer} className="relative flex h-full w-full items-center justify-center overflow-hidden">
-      <div className={`theme-${props.theme} relative shrink-0`} style={{ width: STAGE_W * scale, height: STAGE_H * scale }}>
-        <div className="board-surface absolute left-0 top-0 origin-top-left overflow-hidden rounded-[18px]" style={{ width: STAGE_W, height: STAGE_H, transform: `scale(${scale})` }}>
+      <div className={`theme-${props.theme} board-frame relative shrink-0`} style={{ width: STAGE_W * scale + FRAME * 2, height: STAGE_H * scale + FRAME * 2 }}>
+        <div className="board-surface absolute origin-top-left overflow-hidden" style={{ left: FRAME, top: FRAME, width: STAGE_W, height: STAGE_H, transform: `scale(${scale})`, borderRadius: 16 / scale }}>
           <StageContext.Provider value={ctx}>
             <Board {...props} />
             <AnimatePresence>
@@ -131,8 +136,9 @@ function BoardContent({ board, area, narrationOf, hideTitle }: { board: BoardSta
   return (
     <motion.div ref={wrapper} onClick={onClick} className="absolute left-0 top-0 origin-top-left" style={{ width: area.w, height: area.h, willChange: 'transform' }} animate={{ x: zx, y: zy, scale: z }} transition={{ duration: 0.6, ease: 'easeInOut' }}>
       {hasTitle && (
-        <motion.div key={board.sceneId} className="font-chalk absolute left-[70px] top-[34px] text-[56px] leading-none text-[var(--ink)]" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 0.95, x: 0 }} transition={{ duration: 0.5 }}>
-          {board.sceneTitle}
+        <motion.div key={board.sceneId} className="absolute left-[70px] top-[30px] flex items-center gap-4" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5 }}>
+          <motion.span className="h-[46px] w-[7px] rounded-full bg-[var(--hl)]" initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ duration: 0.4, delay: 0.1 }} />
+          <span className="font-chalk text-[56px] leading-none text-[var(--ink)]">{board.sceneTitle}</span>
         </motion.div>
       )}
       <AnimatePresence mode="popLayout">
@@ -250,14 +256,32 @@ function edgePoints(a: Rect, b: Rect): [[number, number], [number, number]] {
 /* ------------------------------------------------------------- overlays */
 
 function Agenda({ title, outline }: { title: string; outline: string[] }) {
+  const { words } = useStage();
   return (
-    <motion.div className="absolute inset-0 flex flex-col items-center justify-center gap-8 text-[var(--ink)]" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} transition={{ duration: 0.5 }}>
-      <div className="font-chalk text-[96px] leading-none">{title}</div>
-      <ol className="font-hand flex flex-col gap-3 text-[34px] text-[var(--ink-soft)]">
+    <motion.div className="absolute inset-0 flex flex-col items-center justify-center gap-10 text-[var(--ink)]" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} transition={{ duration: 0.5 }}>
+      <div className="flex flex-col items-center gap-3">
+        <span className="font-hand rounded-full px-5 py-1 text-[22px] tracking-wide text-[var(--hl)]" style={{ background: 'color-mix(in srgb, var(--hl) 16%, transparent)' }}>
+          {words.plan}
+        </span>
+        <div className="font-chalk max-w-[1300px] text-center text-[92px] leading-[1.05]">{title}</div>
+        <svg width="360" height="20" className="overflow-visible">
+          <RoughShape shape={{ kind: 'curve', points: [[0, 10], [120, 15], [240, 6], [360, 11]] }} seed={`agenda-${title}`} stroke="var(--hl)" strokeWidth={3.5} delay={0.3} duration={0.6} />
+        </svg>
+      </div>
+      <ol className="grid w-[1200px] gap-4" style={{ gridTemplateColumns: `repeat(${outline.length > 4 ? 2 : 1}, minmax(0, 1fr))` }}>
         {outline.map((o, i) => (
-          <motion.li key={i} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.4 + i * 0.25 }}>
-            <span className="mr-3 text-[var(--hl)]">{i + 1}.</span>
-            {o}
+          <motion.li
+            key={i}
+            className="board-card font-hand flex items-center gap-5 px-6 py-4 text-[32px]"
+            style={{ ['--tone' as string]: `var(--c${(i % 5) + 1})` }}
+            initial={{ opacity: 0, x: -24 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.5 + i * 0.2, duration: 0.4 }}
+          >
+            <span className="font-chalk flex h-[54px] w-[54px] shrink-0 items-center justify-center rounded-full text-[30px] text-[var(--badge-ink)]" style={{ background: `var(--c${(i % 5) + 1})` }}>
+              {i + 1}
+            </span>
+            <span className="line-clamp-2">{o}</span>
           </motion.li>
         ))}
       </ol>
@@ -266,26 +290,42 @@ function Agenda({ title, outline }: { title: string; outline: string[] }) {
 }
 
 function Recap({ summary, next, onSuggest }: { summary: string[]; next: string[]; onSuggest?: (t: string) => void }) {
+  const { words } = useStage();
   return (
-    <motion.div className="absolute inset-0 flex items-center justify-center bg-[var(--board)]/80 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-      <motion.div className="w-[1100px] rounded-2xl border-2 border-dashed border-[var(--card-edge)] p-12 text-[var(--ink)]" initial={{ y: 30, scale: 0.97 }} animate={{ y: 0, scale: 1 }} transition={{ duration: 0.5 }}>
-        <div className="font-chalk mb-6 text-[64px] leading-none text-[var(--hl)]">Recap</div>
-        <ul className="font-hand flex flex-col gap-4 text-[34px]">
+    <motion.div className="absolute inset-0 flex items-center justify-center backdrop-blur-[3px]" style={{ background: 'color-mix(in srgb, var(--board) 82%, transparent)' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+      <motion.div className="board-card w-[1150px] p-12 text-[var(--ink)]" style={{ ['--tone' as string]: 'var(--c3)' }} initial={{ y: 30, scale: 0.97 }} animate={{ y: 0, scale: 1 }} transition={{ duration: 0.5 }}>
+        <div className="mb-8 flex items-center gap-4">
+          <motion.span className="flex h-[64px] w-[64px] items-center justify-center rounded-full text-[34px] text-[var(--badge-ink)]" style={{ background: 'var(--c3)' }} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 220, damping: 12, delay: 0.2 }}>
+            ★
+          </motion.span>
+          <div className="font-chalk text-[68px] leading-none">{words.recap}</div>
+        </div>
+        <ul className="font-hand flex flex-col gap-5 text-[34px]">
           {summary.map((s, i) => (
-            <motion.li key={i} className="flex gap-4" initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3 + i * 0.3 }}>
-              <span className="text-[var(--c3)]">✓</span>
+            <motion.li key={i} className="flex items-start gap-4" initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.4 + i * 0.3 }}>
+              <span className="mt-1 flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full text-[22px] text-[var(--badge-ink)]" style={{ background: 'var(--c3)' }}>
+                ✓
+              </span>
               {s}
             </motion.li>
           ))}
         </ul>
         {next.length > 0 && (
-          <div className="mt-10">
-            <div className="font-hand mb-3 text-[26px] text-[var(--ink-soft)]">Go deeper:</div>
+          <div className="mt-10 border-t border-[var(--card-edge)] pt-6">
+            <div className="font-hand mb-4 text-[26px] text-[var(--ink-soft)]">{words.goDeeper} →</div>
             <div className="flex flex-wrap gap-3">
-              {next.map((n) => (
-                <button key={n} onClick={() => onSuggest?.(n)} className="font-hand rounded-full border-2 border-[var(--c1)] px-5 py-2 text-[24px] text-[var(--c1)] transition hover:bg-[var(--c1)] hover:text-[var(--board)]">
+              {next.map((n, i) => (
+                <motion.button
+                  key={n}
+                  onClick={() => onSuggest?.(n)}
+                  className="font-hand rounded-full px-6 py-2 text-[24px] text-[var(--ink)] transition hover:scale-[1.04]"
+                  style={{ background: 'color-mix(in srgb, var(--c1) 22%, transparent)', boxShadow: '0 0 0 2px var(--c1)' }}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.6 + summary.length * 0.3 + i * 0.12 }}
+                >
                   {n}
-                </button>
+                </motion.button>
               ))}
             </div>
           </div>
@@ -296,18 +336,24 @@ function Recap({ summary, next, onSuggest }: { summary: string[]; next: string[]
 }
 
 function AsidePanel({ reason, children }: { reason: string; children: ReactNode }) {
+  const { words } = useStage();
   return (
     <motion.div
-      className="absolute right-[30px] top-[30px] bottom-[30px] w-[620px] overflow-hidden rounded-2xl border-2 border-[var(--hl)] p-7 shadow-2xl"
-      style={{ background: 'color-mix(in srgb, var(--board) 92%, black)' }}
+      className="absolute bottom-[30px] right-[30px] top-[30px] w-[620px] overflow-hidden rounded-[24px] p-7"
+      style={{
+        background: 'linear-gradient(170deg, color-mix(in srgb, var(--board) 88%, var(--hl) 12%), color-mix(in srgb, var(--board) 94%, black))',
+        boxShadow: '0 30px 60px -20px rgba(0,0,0,0.6), 0 0 0 2px color-mix(in srgb, var(--hl) 70%, transparent)',
+      }}
       initial={{ x: 680, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       exit={{ x: 680, opacity: 0 }}
       transition={{ type: 'spring', stiffness: 140, damping: 20 }}
     >
-      <div className="font-chalk mb-4 flex items-center gap-3 text-[40px] leading-none text-[var(--hl)]">
-        <span>Side note</span>
-        {reason && <span className="font-hand truncate text-[22px] text-[var(--ink-soft)]">· {reason}</span>}
+      <div className="mb-4 flex items-center gap-3">
+        <span className="font-chalk rounded-full px-4 py-1 text-[30px] leading-tight text-black" style={{ background: 'var(--hl)' }}>
+          {words.sideNote}
+        </span>
+        {reason && <span className="font-hand min-w-0 truncate text-[22px] text-[var(--ink-soft)]">{reason}</span>}
       </div>
       <div className="relative" style={{ height: ASIDE_INNER.h, width: ASIDE_INNER.w }}>
         {children}
@@ -317,10 +363,15 @@ function AsidePanel({ reason, children }: { reason: string; children: ReactNode 
 }
 
 function BufferingShimmer() {
+  const { words } = useStage();
   return (
-    <div className="pointer-events-none absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full bg-black/40 px-6 py-3 text-[22px] text-white/90">
-      <span className="font-hand">The teacher is drawing</span>
-      <span className="shimmer h-2 w-24 rounded-full bg-white/10" />
+    <div className="pointer-events-none absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full bg-black/45 px-6 py-3 text-[22px] text-white/90 backdrop-blur">
+      <span className="flex gap-1.5">
+        {[0, 1, 2].map((i) => (
+          <motion.span key={i} className="h-2.5 w-2.5 rounded-full bg-[var(--hl)]" animate={{ y: [0, -6, 0] }} transition={{ duration: 0.8, repeat: Infinity, delay: i * 0.15 }} />
+        ))}
+      </span>
+      <span className="font-hand">{words.drawing}</span>
     </div>
   );
 }

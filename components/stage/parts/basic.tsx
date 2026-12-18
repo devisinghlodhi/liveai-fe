@@ -4,8 +4,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { DynamicIcon, type IconName } from 'lucide-react/dynamic';
 import { Lightbulb, Info, TriangleAlert, Sparkles } from 'lucide-react';
 import { fitFont } from '../layout';
-import { RoughShape } from '../rough';
-import { isDrawn, useFocusOpacity, useTiming, type ComponentViewProps } from '../context';
+import { RoughShape, roundedRect } from '../rough';
+import { isDrawn, useFocusOpacity, useStage, useTiming, type ComponentViewProps } from '../context';
 
 /** Long text: shrink to a minimum size, then clamp with the full text as a tooltip. */
 function Clamp({ text, lines, className, style }: { text: string; lines: number; className?: string; style?: React.CSSProperties }) {
@@ -83,26 +83,64 @@ export function BulletsView({ entry, box }: ComponentViewProps) {
 export function AnalogyView({ entry, box }: ComponentViewProps) {
   const { concept, like, because } = entry.props as { concept: string; like: string; because: string };
   const t = useTiming();
-  const fs = fitFont(concept.length + like.length + because.length + 30, { w: box.w - 140, h: box.h - 40 }, { min: 20, max: 40 });
+  const { words } = useStage();
+  const raw = because.replace(/^(because|क्योंकि)\s+/i, '');
+  // "because You look…" reads oddly: lower-case the first letter of English text
+  const why = /^[A-Z][a-z]/.test(raw) ? raw[0].toLowerCase() + raw.slice(1) : raw;
+  const fs = fitFont(concept.length + like.length + why.length + 30, { w: box.w - 300, h: Math.min(box.h, 420) - 80 }, { min: 20, max: 40 });
+  // size the card to its content instead of the whole slot
+  const cardH = Math.min(box.h, Math.max(240, fs * 7.2));
+  const bulb = Math.min(110, cardH * 0.36);
   return (
-    <div className="relative flex h-full w-full items-center" data-target={entry.stepId}>
-      <svg className="absolute inset-0 overflow-visible" width={box.w} height={box.h}>
-        <RoughShape shape={{ kind: 'rect', x: 8, y: 8, w: box.w - 16, h: box.h - 16 }} seed={`${entry.stepId}-box`} stroke="var(--c1)" fill="var(--c1)" fillStyle="hachure" draw={t.draw} duration={t.dur(0.8)} roughness={1.6} />
+    <div className="flex h-full w-full items-center justify-center" data-target={entry.stepId}>
+    <div className="relative flex w-full items-center" style={{ height: cardH }}>
+      <motion.div
+        className="board-card absolute inset-2"
+        style={{ ['--tone' as string]: 'var(--hl)' }}
+        initial={t.instant ? false : { opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: t.dur(0.5) }}
+      />
+      <svg className="absolute inset-0 overflow-visible" width={box.w} height={cardH}>
+        <RoughShape shape={{ kind: 'path', d: roundedRect(8, 8, box.w - 16, cardH - 16, 22) }} seed={`${entry.stepId}-box`} stroke="var(--hl)" draw={t.draw} duration={t.dur(0.8)} roughness={0.7} />
       </svg>
-      <motion.div className="relative flex w-full items-center gap-6 px-10" initial={t.instant ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: t.dur(0.4), duration: t.dur(0.5) }}>
-        <Lightbulb className="shrink-0 text-[var(--hl)]" size={Math.min(84, box.h * 0.4)} strokeWidth={1.6} />
-        <div className="font-hand text-[var(--ink)]" style={{ fontSize: fs }}>
-          <div>
-            <span className="text-[var(--ink-soft)]">Think of </span>
-            <b>{concept}</b>
-            <span className="text-[var(--ink-soft)]"> like </span>
-            <b className="text-[var(--hl)]">{like}</b>
-          </div>
-          <div className="mt-2 text-[var(--ink-soft)]" style={{ fontSize: fs * 0.8 }}>
-            <Clamp text={`because ${because.replace(/^because\s+/i, '')}`} lines={3} />
-          </div>
+      <div className="relative flex w-full items-center gap-8 px-10">
+        <motion.div
+          className="flex shrink-0 items-center justify-center rounded-full"
+          style={{ width: bulb * 1.5, height: bulb * 1.5, background: 'radial-gradient(circle, color-mix(in srgb, var(--hl) 38%, transparent), transparent 70%)' }}
+          initial={t.instant ? false : { scale: 0.4, opacity: 0, rotate: -20 }}
+          animate={{ scale: 1, opacity: 1, rotate: 0 }}
+          transition={{ type: 'spring', stiffness: 160, damping: 12, delay: t.dur(0.3) }}
+        >
+          <Lightbulb className="text-[var(--hl)]" size={bulb} strokeWidth={1.5} />
+        </motion.div>
+        <div className="font-hand min-w-0 flex-1 text-[var(--ink)]" style={{ fontSize: fs }}>
+          <motion.div className="flex flex-wrap items-center gap-x-3 gap-y-2" initial={t.instant ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: t.dur(0.45), duration: t.dur(0.4) }}>
+            <span className="text-[var(--ink-soft)]" style={{ fontSize: fs * 0.75 }}>
+              {words.thinkOf}
+            </span>
+            <span className="rounded-xl px-3 py-0.5 font-bold" style={{ background: 'color-mix(in srgb, var(--ink) 12%, transparent)' }}>
+              {concept}
+            </span>
+            <span className="text-[var(--ink-soft)]" style={{ fontSize: fs * 0.75 }}>
+              {words.isLike}
+            </span>
+          </motion.div>
+          <motion.div
+            className="mt-2 font-bold text-[var(--hl)]"
+            style={{ fontSize: fs * 1.25 }}
+            initial={t.instant ? false : { opacity: 0, x: -14 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: t.dur(0.8), duration: t.dur(0.45) }}
+          >
+            <Clamp text={like} lines={2} />
+          </motion.div>
+          <motion.div className="mt-3 text-[var(--ink-soft)]" style={{ fontSize: fs * 0.8 }} initial={t.instant ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: t.dur(1.15), duration: t.dur(0.5) }}>
+            <Clamp text={`${words.because} ${why}`} lines={3} />
+          </motion.div>
         </div>
-      </motion.div>
+      </div>
+    </div>
     </div>
   );
 }
@@ -153,33 +191,36 @@ export function IconView({ entry, box }: ComponentViewProps) {
 export function CompareView({ entry, box }: ComponentViewProps) {
   const cols = entry.props.columns as { id: string; title: string; points: string[] }[];
   const t = useTiming();
+  const { words } = useStage();
   const op = useFocusOpacity(entry.stepId);
-  const colW = (box.w - (cols.length - 1) * 28) / cols.length;
+  const gap = cols.length === 2 ? 70 : 28;
+  const colW = (box.w - (cols.length - 1) * gap) / cols.length;
   const chars = Math.max(...cols.map((c) => c.points.join(' ').length + c.points.length * 10));
-  const fs = fitFont(chars, { w: colW - 50, h: box.h - 120 }, { min: 18, max: 34 });
+  const fs = fitFont(chars, { w: colW - 60, h: box.h - 140 }, { min: 18, max: 32 });
+  const drawnAll = cols.every((c) => isDrawn(entry, c.id));
   return (
-    <div className="flex h-full w-full gap-7">
-      {cols.map((col, i) =>
-        isDrawn(entry, col.id) ? (
+    <div className="flex h-full w-full items-center">
+    <div className="relative flex w-full items-stretch" style={{ gap, maxHeight: box.h }}>
+      {cols.map((col, i) => {
+        const tone = `var(--c${(i % 5) + 1})`;
+        return isDrawn(entry, col.id) ? (
           <motion.div
             key={col.id}
             data-target={col.id}
-            className="relative flex flex-col"
-            style={{ width: colW }}
+            className="board-card relative flex flex-col overflow-hidden"
+            style={{ width: colW, ['--tone' as string]: tone }}
             initial={t.instant ? false : { opacity: 0, y: 24 }}
             animate={{ opacity: op(col.id), y: 0 }}
             transition={{ duration: t.dur(0.5), delay: t.instant ? 0 : t.dur(i * 0.15) }}
           >
-            <svg className="absolute inset-0 overflow-visible" width={colW} height={box.h}>
-              <RoughShape shape={{ kind: 'rect', x: 4, y: 4, w: colW - 8, h: box.h - 8 }} seed={`${entry.stepId}-${col.id}`} stroke={`var(--c${(i % 5) + 1})`} draw={t.draw} duration={t.dur(0.8)} />
-            </svg>
-            <div className="font-chalk relative px-6 pt-5 text-center" style={{ fontSize: fs * 1.6, color: `var(--c${(i % 5) + 1})` }}>
+            <div className="h-2 w-full" style={{ background: tone }} />
+            <div className="font-chalk px-6 pt-4 text-center leading-tight" style={{ fontSize: fs * 1.55, color: tone }}>
               {col.title}
             </div>
-            <ul className="font-hand relative flex flex-col gap-3 px-7 pt-4 text-[var(--ink)]" style={{ fontSize: fs }}>
+            <ul className="font-hand flex flex-col gap-3 px-7 pb-6 pt-4 text-[var(--ink)]" style={{ fontSize: fs }}>
               {col.points.map((p, k) => (
-                <motion.li key={k} className="flex gap-3" initial={t.instant ? false : { opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: t.instant ? 0 : t.dur(0.4 + k * 0.12) }}>
-                  <span style={{ color: `var(--c${(i % 5) + 1})` }}>•</span>
+                <motion.li key={k} className="flex items-start gap-3" initial={t.instant ? false : { opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: t.instant ? 0 : t.dur(0.4 + k * 0.12) }}>
+                  <span className="mt-[0.45em] h-[0.45em] w-[0.45em] shrink-0 rounded-full" style={{ background: tone }} />
                   <Clamp text={p} lines={3} />
                 </motion.li>
               ))}
@@ -187,8 +228,20 @@ export function CompareView({ entry, box }: ComponentViewProps) {
           </motion.div>
         ) : (
           <div key={col.id} style={{ width: colW }} />
-        ),
+        );
+      })}
+      {cols.length === 2 && drawnAll && (
+        <motion.div
+          className="font-chalk absolute left-1/2 top-1/2 flex h-[76px] w-[76px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-[30px] text-[var(--badge-ink)]"
+          style={{ background: 'var(--hl)', boxShadow: '0 8px 24px rgba(0,0,0,0.35)' }}
+          initial={t.instant ? false : { scale: 0, rotate: -90 }}
+          animate={{ scale: 1, rotate: 0 }}
+          transition={{ type: 'spring', stiffness: 200, damping: 14, delay: t.dur(0.4) }}
+        >
+          {words.vs}
+        </motion.div>
       )}
+    </div>
     </div>
   );
 }

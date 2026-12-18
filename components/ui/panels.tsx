@@ -77,7 +77,7 @@ export function SidePanel({ timeline, player, onSeek, onDemo }: { timeline: Time
           <div className="flex flex-col gap-1">
             <p className="mb-2 text-xs text-[var(--muted)]">Hand-written lessons played through the same pipeline, with no AI calls.</p>
             {fixtureIds
-              .filter((id) => !['aside-why', 'chat-hello'].includes(id))
+              .filter((id) => !['aside-why', 'aside-hi', 'chat-hello'].includes(id))
               .map((id) => (
                 <button key={id} onClick={() => onDemo(id)} className="rounded-lg px-3 py-2 text-left hover:bg-[var(--panel-2)]">
                   {fixtures[id].title}

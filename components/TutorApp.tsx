@@ -161,6 +161,7 @@ export default function TutorApp({ initialLesson, resume, debug }: { initialLess
               board={board}
               aside={showAside && asideBoard ? { board: asideBoard, reason: asideTrack!.start.reason } : null}
               theme={settings.theme}
+              language={timeline.start?.language ?? settings.language}
               speed={settings.speed}
               instant={instant}
               buffering={status === 'buffering' && !!player.bufferingSince && Date.now() - player.bufferingSince > 400}
