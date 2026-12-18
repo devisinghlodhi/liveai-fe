@@ -1,0 +1,48 @@
+$ vitest run
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+[1m[30m[46m RUN [49m[39m[22m [36mv4.1.12 [39m[90m/run/media/xyz/Work/projects/liveai/liveai-fe[39m
+
+ [32m✓[39m tests/machine.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m tests/board.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 55[2mms[22m[39m
+[90mstderr[2m | tests/components.test.tsx[2m > [22m[2mcomponents render their fixtures[2m > [22m[2ma rendering exception falls back to a note with the narration
+[22m[39mError: boom
+    at Boom [90m(/run/media/xyz/Work/projects/liveai/liveai-fe/[39mtests/components.test.tsx:33:13[90m)[39m
+    at Object.react_stack_bottom_frame (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:28571:20)
+    at renderWithHooks (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:8030:22)
+    at updateFunctionComponent (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:10569:19)
+    at beginWork (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:12205:18)
+    at runWithFiberInDEV (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:1048:13)
+    at performUnitOfWork (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:19176:22)
+    at workLoopSync (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:19004:41)
+    at renderRootSync (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:18985:11)
+    at performWorkOnRoot (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:18094:35) {
+  [stack]: [36m[Getter/Setter][39m,
+  [message]: [32m'boom'[39m
+}
+
+The above error occurred in the <Boom> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, StepBoundary.
+
+[stage] component failed to render; showing a note instead x Error: boom
+    at Boom [90m(/run/media/xyz/Work/projects/liveai/liveai-fe/[39mtests/components.test.tsx:33:13[90m)[39m
+    at Object.react_stack_bottom_frame (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:28571:20)
+    at renderWithHooks (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:8030:22)
+    at updateFunctionComponent (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:10569:19)
+    at beginWork (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:12205:18)
+    at runWithFiberInDEV (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:1048:13)
+    at performUnitOfWork (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:19176:22)
+    at workLoopSync (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:19004:41)
+    at renderRootSync (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:18985:11)
+    at performWorkOnRoot (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:18094:35)
+
+ [32m✓[39m tests/components.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[33m 370[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m3 passed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[32m29 passed[39m[22m[90m (29)[39m
+[2m   Start at [22m 23:34:39
+[2m   Duration [22m 1.96s[2m (transform 324ms, setup 45ms, import 876ms, tests 434ms, environment 1.77s)[22m
+

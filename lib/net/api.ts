@@ -1,0 +1,73 @@
+import type { LessonEvent, LessonSummary, ProviderHealth, Settings, SettingsPatch } from '@liveai/protocol';
+
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://127.0.0.1:4000';
+
+let tokenPromise: Promise<string | null> | null = null;
+
+/** The local API token, read by our own Next.js server from the API's data dir. */
+export function getToken(force = false): Promise<string | null> {
+  if (!tokenPromise || force) {
+    tokenPromise = fetch('/api/token', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : { token: null }))
+      .then((j: { token: string | null }) => j.token)
+      .catch(() => null);
+  }
+  return tokenPromise;
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = await getToken();
+  const res = await fetch(`${API_URL}${path}`, {
+    ...init,
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) },
+  });
+  if (res.status === 401 && token) {
+    await getToken(true); // API restarted with a new token
+  }
+  if (!res.ok) {
+    let msg = res.statusText;
+    try {
+      const j = await res.json();
+      msg = Array.isArray(j.message) ? j.message.join(', ') : (j.message ?? msg);
+    } catch {
+      /* not json */
+    }
+    throw new ApiError(res.status, msg);
+  }
+  const ct = res.headers.get('content-type') ?? '';
+  return (ct.includes('json') ? res.json() : res.arrayBuffer()) as Promise<T>;
+}
+
+export const api = {
+  health: () => req<{ ok: boolean; version: string }>('/health'),
+  lessons: () => req<LessonSummary[]>('/lessons'),
+  lesson: (id: string) => req<{ lesson: LessonSummary; events: LessonEvent[] }>(`/lessons/${encodeURIComponent(id)}`),
+  deleteLesson: (id: string) => req<{ ok: true }>(`/lessons/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  savePosition: (id: string, position: { scene?: string; step?: string; chunk?: number }) =>
+    req<{ ok: true }>(`/lessons/${encodeURIComponent(id)}/position`, { method: 'PUT', body: JSON.stringify(position) }),
+  settings: () => req<Settings>('/settings'),
+  saveSettings: (patch: SettingsPatch) => req<Settings>('/settings', { method: 'PUT', body: JSON.stringify(patch) }),
+  providersHealth: () => req<ProviderHealth[]>('/providers/health'),
+  voices: (provider?: string) => req<{ id: string; name: string; lang?: string }[]>(`/tts/voices${provider ? `?provider=${provider}` : ''}`),
+  tts: (body: { text: string; voice: string; speed: number; lang: string; provider: string }) =>
+    req<ArrayBuffer>('/tts', { method: 'POST', body: JSON.stringify(body) }),
+  stt: async (audio: Blob, lang: string) => {
+    const token = await getToken();
+    const res = await fetch(`${API_URL}/stt?lang=${encodeURIComponent(lang)}`, {
+      method: 'POST',
+      body: audio,
+      headers: { 'content-type': audio.type || 'audio/webm', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    });
+    if (!res.ok) throw new ApiError(res.status, 'speech-to-text failed');
+    return (await res.json()) as { text: string };
+  },
+};

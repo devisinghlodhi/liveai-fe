@@ -1,26 +1,109 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter);
+  --font-hand: var(--font-kalam);
+  --font-chalk: var(--font-caveat);
+  --font-deva: var(--font-noto-deva);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  --app-bg: #0f1412;
+  --panel: #161d1a;
+  --panel-2: #1d2622;
+  --line: #2b3732;
+  --text: #e8ecea;
+  --muted: #93a39c;
+  --accent: #ffd166;
 }
 
+/* Stage themes. Components only use these variables. */
+.theme-chalkboard {
+  --board: #1e2d26;
+  --board-edge: #13201a;
+  --ink: #f3f0e6;
+  --ink-soft: rgba(243, 240, 230, 0.72);
+  --hl: #ffd166;
+  --c1: #8ecae6;
+  --c2: #ef8fa0;
+  --c3: #a7e3a1;
+  --c4: #ffd166;
+  --c5: #cdb4f6;
+  --card: rgba(255, 255, 255, 0.06);
+  --card-edge: rgba(243, 240, 230, 0.35);
+  --code-bg: #121b17;
+  --note-info: #fff3b0;
+  --note-tip: #c8f2c2;
+  --note-warn: #ffc9b5;
+  --note-ink: #2b2b2b;
+}
+.theme-whiteboard {
+  --board: #fbfbf7;
+  --board-edge: #e5e4dc;
+  --ink: #1f2933;
+  --ink-soft: rgba(31, 41, 51, 0.7);
+  --hl: #f59e0b;
+  --c1: #2563eb;
+  --c2: #dc2626;
+  --c3: #16a34a;
+  --c4: #d97706;
+  --c5: #7c3aed;
+  --card: rgba(15, 23, 42, 0.03);
+  --card-edge: rgba(31, 41, 51, 0.35);
+  --code-bg: #f3f4f1;
+  --note-info: #fff3b0;
+  --note-tip: #d1f5cc;
+  --note-warn: #ffd8c9;
+  --note-ink: #2b2b2b;
+}
+
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--app-bg);
+  color: var(--text);
+}
+
+.font-hand {
+  font-family: var(--font-kalam), var(--font-noto-deva), cursive;
+}
+.font-chalk {
+  font-family: var(--font-caveat), var(--font-noto-deva), cursive;
+}
+
+.board-surface {
+  background:
+    radial-gradient(ellipse at 30% 20%, rgba(255, 255, 255, 0.05), transparent 60%),
+    radial-gradient(ellipse at 80% 90%, rgba(0, 0, 0, 0.18), transparent 60%),
+    var(--board);
+  box-shadow: inset 0 0 0 14px var(--board-edge), inset 0 0 60px rgba(0, 0, 0, 0.35);
+}
+.theme-whiteboard .board-surface {
+  box-shadow: inset 0 0 0 10px var(--board-edge), inset 0 0 40px rgba(0, 0, 0, 0.05);
+}
+
+.shimmer {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+.scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer { animation: none; }
+}
+
+kbd {
+  font-family: var(--font-inter), system-ui;
+  font-size: 11px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 0 4px;
+  color: var(--muted);
 }
