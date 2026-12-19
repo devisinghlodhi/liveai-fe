@@ -1,4 +1,4 @@
-import type { BoardImage, ClassPatch, CourseClassInfo, CourseDetail, CourseSummary, FocusSuggestions, LessonEvent, LessonSummary, ProviderHealth, Settings, SettingsPatch } from '@liveai/protocol';
+import type { ApiKeyId, ApiKeyStatus, BoardImage, ClassPatch, CourseClassInfo, CourseDetail, CourseSummary, FocusSuggestions, LessonEvent, LessonSummary, ProviderHealth, Settings, SettingsPatch } from '@liveai/protocol';
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://127.0.0.1:4000';
 
@@ -87,6 +87,12 @@ export const api = {
   settings: () => req<Settings>('/settings'),
   saveSettings: (patch: SettingsPatch) => req<Settings>('/settings', { method: 'PUT', body: JSON.stringify(patch) }),
   providersHealth: () => req<ProviderHealth[]>('/providers/health'),
+  apiKeys: () => req<ApiKeyStatus[]>('/keys'),
+  /** The key goes to the local API only and is never sent back. */
+  saveApiKey: (id: ApiKeyId, value: string) => req<ApiKeyStatus>(`/keys/${id}`, { method: 'PUT', body: JSON.stringify({ value }) }),
+  removeApiKey: (id: ApiKeyId) => req<ApiKeyStatus>(`/keys/${id}`, { method: 'DELETE' }),
+  testApiKey: (id: ApiKeyId) => req<{ ok: boolean; detail?: string }>(`/keys/${id}/test`, { method: 'POST' }),
+  geminiModels: () => req<string[]>('/providers/gemini/models'),
   voices: (provider?: string) => req<{ id: string; name: string; lang?: string }[]>(`/tts/voices${provider ? `?provider=${provider}` : ''}`),
   tts: (body: { text: string; voice: string; speed: number; lang: string; provider: string }) =>
     req<ArrayBuffer>('/tts', { method: 'POST', body: JSON.stringify(body) }),

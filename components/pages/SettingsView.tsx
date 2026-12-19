@@ -11,6 +11,8 @@ import {
   TEACHING_LANGUAGES,
   teachingLanguage,
   TTS_PROVIDERS,
+  type ApiKeyId,
+  type ApiKeyStatus,
   type ProviderHealth,
   type Settings,
   type SettingsPatch,
@@ -18,6 +20,7 @@ import {
   SPEED_MIN,
 } from '@liveai/protocol';
 import { api } from '@/lib/net/api';
+import { ApiKeyField } from './ApiKeyField';
 import { btnCls, Card, inputCls, Shell } from './Shell';
 import { setUiLanguage, useT } from '@/lib/i18n';
 
@@ -25,17 +28,21 @@ const SETTINGS_KEY = 'liveai.settings';
 
 const PROVIDER_INFO: Record<(typeof LLM_PROVIDERS)[number], { name: string; hint: string }> = {
   'claude-agent-sdk': { name: 'Claude (your Claude Code login)', hint: 'Uses your subscription through the Claude Agent SDK. Run `claude` once and log in.' },
-  'anthropic-api': { name: 'Claude API key', hint: 'Set TUTOR_ANTHROPIC_API_KEY in liveai-be/.env. Billed per token.' },
-  'openai-compatible': { name: 'OpenAI-compatible', hint: 'OpenAI, Gemini, OpenRouter, Ollama or LM Studio. Key: OPENAI_COMPATIBLE_API_KEY in .env.' },
+  'anthropic-api': { name: 'Claude API key', hint: 'Claude with your own API key, added below. Billed per token.' },
+  'openai-compatible': { name: 'OpenAI-compatible', hint: 'OpenAI, OpenRouter, Ollama or LM Studio: a base URL, a model and, if needed, a key.' },
+  gemini: { name: 'Google Gemini', hint: 'Gemini with an API key from Google AI Studio. Billed per token; a free tier is available.' },
   mock: { name: 'Mock teacher', hint: 'Replays hand-written lessons. No model, no cost: for trying the app.' },
 };
 
 const TTS_INFO: Record<(typeof TTS_PROVIDERS)[number], string> = {
   browser: 'Browser voice (free, works offline, quality varies)',
   kokoro: 'Kokoro (local server, docker compose up kokoro)',
-  openai: 'OpenAI TTS (OPENAI_API_KEY)',
-  elevenlabs: 'ElevenLabs (ELEVENLABS_API_KEY)',
+  openai: 'OpenAI TTS (needs an API key)',
+  elevenlabs: 'ElevenLabs (needs an API key)',
 };
+
+/** Suggested Gemini models (the key's own list replaces these once it loads). */
+const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash-lite'];
 
 
 function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
@@ -56,6 +63,9 @@ export default function SettingsView() {
   const [voices, setVoices] = useState<{ id: string; name: string; lang?: string }[]>([]);
   const [saved, setSaved] = useState<string | null>(null);
   const [newWord, setNewWord] = useState(['', '']);
+  const [keys, setKeys] = useState<ApiKeyStatus[]>([]);
+  const [geminiModels, setGeminiModels] = useState<string[]>([]);
+  const keyOf = (id: ApiKeyId) => keys.find((k) => k.id === id);
 
   const checkHealth = useCallback(async () => {
     setHealth(null);
@@ -78,6 +88,7 @@ export default function SettingsView() {
         setUiLanguage(server.uiLanguage);
         setOnline(true);
         void checkHealth();
+        setKeys(await api.apiKeys().catch(() => []));
       } catch {
         setOnline(false);
       }
@@ -85,7 +96,8 @@ export default function SettingsView() {
     void load();
   }, [checkHealth]);
 
-  // voices for the selected TTS provider
+  // voices for the selected TTS provider (reloaded when its key changes)
+  const ttsKey = keyOf(s.ttsProvider === 'openai' ? 'openai' : 'elevenlabs')?.last4;
   useEffect(() => {
     let off = false;
     const load = async () => {
@@ -102,7 +114,24 @@ export default function SettingsView() {
     return () => {
       off = true;
     };
-  }, [s.ttsProvider, online]);
+  }, [s.ttsProvider, online, ttsKey]);
+
+  // the models this Gemini key can use
+  const geminiKey = keyOf('gemini')?.last4;
+  useEffect(() => {
+    if (!online || s.llmProvider !== 'gemini' || !geminiKey) return;
+    let off = false;
+    void api.geminiModels().then((m) => !off && setGeminiModels(m), () => {});
+    return () => {
+      off = true;
+    };
+  }, [online, s.llmProvider, geminiKey]);
+
+  /** A key was saved or removed: keep its status and re-check the providers. */
+  const keyChanged = (k: ApiKeyStatus) => {
+    setKeys((list) => [...list.filter((x) => x.id !== k.id), k]);
+    void checkHealth();
+  };
 
   const save = async (patch: SettingsPatch) => {
     const next = { ...s, ...patch };
@@ -204,6 +233,11 @@ export default function SettingsView() {
           })}
         </div>
 
+        {s.llmProvider === 'anthropic-api' && online && (
+          <div className="mt-5">
+            <ApiKeyField id="anthropic" label={t('Claude API key')} status={keyOf('anthropic')} getKeyUrl="https://console.anthropic.com/settings/keys" onChange={keyChanged} />
+          </div>
+        )}
         {(s.llmProvider === 'claude-agent-sdk' || s.llmProvider === 'anthropic-api') && (
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <Field label={t('Lesson model')} hint={t('Writes whole lessons and redirects.')}>
@@ -221,6 +255,24 @@ export default function SettingsView() {
             </Field>
             <Field label={t('Model')}>
               <input className={inputCls} value={s.openaiModel} onChange={(e) => setS({ ...s, openaiModel: e.target.value })} onBlur={() => void save({ openaiModel: s.openaiModel.trim() })} />
+            </Field>
+            {online && (
+              <div className="sm:col-span-2">
+                <ApiKeyField id="openai-compatible" label={t('API key')} optional status={keyOf('openai-compatible')} onChange={keyChanged} />
+              </div>
+            )}
+          </div>
+        )}
+        {s.llmProvider === 'gemini' && (
+          <div className="mt-5">
+            {online && <ApiKeyField id="gemini" label={t('Gemini API key')} status={keyOf('gemini')} getKeyUrl="https://aistudio.google.com/app/apikey" onChange={keyChanged} />}
+            <Field label={t('Model')} hint={t('Flash models are fast and cheap; Pro models write better lessons but slower.')}>
+              <input className={inputCls} list="gemini-models" value={s.geminiModel} onChange={(e) => setS({ ...s, geminiModel: e.target.value })} onBlur={() => void save({ geminiModel: s.geminiModel.trim() })} />
+              <datalist id="gemini-models">
+                {(geminiModels.length ? geminiModels : GEMINI_MODELS).map((m) => (
+                  <option key={m} value={m} />
+                ))}
+              </datalist>
             </Field>
           </div>
         )}
@@ -241,6 +293,8 @@ export default function SettingsView() {
             ))}
           </select>
         </Field>
+        {online && s.ttsProvider === 'openai' && <ApiKeyField id="openai" label={t('OpenAI API key')} status={keyOf('openai')} getKeyUrl="https://platform.openai.com/api-keys" onChange={keyChanged} />}
+        {online && s.ttsProvider === 'elevenlabs' && <ApiKeyField id="elevenlabs" label={t('ElevenLabs API key')} status={keyOf('elevenlabs')} getKeyUrl="https://elevenlabs.io/app/settings/api-keys" onChange={keyChanged} />}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t('Voice')}>
             {voices.length ? (
