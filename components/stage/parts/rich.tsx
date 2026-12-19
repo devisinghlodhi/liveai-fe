@@ -183,7 +183,7 @@ export function TimelineView({ entry, box }: ComponentViewProps) {
             <div className="font-chalk" style={{ fontSize: fs * 1.4, color: `var(--c${(i % 5) + 1})` }}>
               {e.when}
             </div>
-            <div className="line-clamp-3" title={e.label}>
+            <div className="line-clamp-3 leading-normal" title={e.label}>
               {e.label}
             </div>
           </motion.div>

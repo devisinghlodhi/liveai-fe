@@ -393,6 +393,10 @@ body::after {
 }
 .write-on {
   display: inline-block;
+  /* a mask cuts off everything outside the element's box, and handwriting and Devanagari draw past it (tall
+     strokes, matras above the line, slanted ends): widen the box with padding, cancelled by a margin */
+  padding: 0.35em 0.3em;
+  margin: -0.35em -0.3em;
   -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--write) - 8%), transparent var(--write));
   mask-image: linear-gradient(90deg, #000 calc(var(--write) - 8%), transparent var(--write));
   animation: write-on var(--write-dur, 1s) cubic-bezier(0.45, 0.05, 0.4, 1) var(--write-delay, 0s) both;

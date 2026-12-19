@@ -171,7 +171,7 @@ function BoardContent({ board, area, narrationOf, hideTitle }: { board: BoardSta
       {hasTitle && (
         <motion.div key={board.sceneId} className="absolute left-[70px] top-[30px] flex items-center gap-4" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5 }}>
           <motion.span className="h-[46px] w-[7px] rounded-full bg-[var(--hl)]" initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ duration: 0.4, delay: 0.1 }} />
-          <WriteOn text={board.sceneTitle!} className="font-chalk text-[56px] leading-none text-[var(--ink)]" delay={0.25} />
+          <WriteOn text={board.sceneTitle!} className="font-chalk whitespace-nowrap leading-[1.15] text-[var(--ink)]" style={{ fontSize: titleSize(board.sceneTitle!) }} delay={0.25} />
         </motion.div>
       )}
       <AnimatePresence mode="popLayout">
@@ -468,4 +468,9 @@ function drawnBounds(step: HTMLElement): DOMRect {
     y1 = Math.max(y1, r.bottom);
   }
   return x1 > x0 ? new DOMRect(x0, y0, x1 - x0, y1 - y0) : box;
+}
+
+/** The scene title stays on one line inside the board: long titles get a smaller (never tiny) hand. */
+function titleSize(title: string): number {
+  return Math.round(Math.max(36, Math.min(56, 2700 / Math.max(1, title.length))));
 }

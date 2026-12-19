@@ -137,9 +137,14 @@ export function DiagramView({ entry, box }: ComponentViewProps) {
         if (!r) return null;
         const drawn = isDrawn(entry, n.id);
         const x = ox + r.x * scale;
-        const y = oy + r.y * scale;
         const w = r.w * scale;
-        const h = r.h * scale;
+        // labels keep a readable size when a big diagram is scaled down: a box too short for its label grows
+        // around its centre (edges still meet it there) instead of letting the text spill out of it
+        const font = Math.max(22, 24 * scale);
+        const iconRoom = n.icon && w >= 130 ? Math.max(30, 42 * scale) + 12 : 0;
+        const lines = Math.min(2, Math.ceil((n.label.length * font * 0.52) / Math.max(40, w - 32 - iconRoom)));
+        const h = Math.max(r.h * scale, lines * font * 1.4 + 14);
+        const y = oy + r.y * scale - (h - r.h * scale) / 2;
         return (
           <motion.div
             key={n.id}
@@ -163,13 +168,14 @@ export function DiagramView({ entry, box }: ComponentViewProps) {
                   <RoughShape shape={{ kind: 'path', d: roundedRect(1.5, 1.5, w - 3, h - 3, 16) }} seed={`${entry.stepId}-${n.id}`} stroke={colorOf(n)} draw={t.draw} duration={t.dur(0.7)} roughness={0.7} strokeWidth={2.4} />
                 </svg>
                 <motion.div
-                  className="font-hand relative flex h-full items-center justify-center gap-3 px-4 text-center leading-tight text-[var(--ink)]"
-                  style={{ fontSize: Math.max(22, 24 * scale) }}
+                  className="font-hand relative flex h-full items-center justify-center gap-3 px-4 text-center text-[var(--ink)]"
+                  style={{ fontSize: font }}
                   initial={t.instant ? false : { opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: t.dur(0.35), duration: t.dur(0.3) }}
                 >
-                  {n.icon && (
+                  {/* in a box shrunk with a big diagram the label needs the room: the icon goes first */}
+                  {n.icon && w >= 130 && (
                     <span
                       className="flex shrink-0 items-center justify-center rounded-full"
                       style={{ width: Math.max(30, 42 * scale), height: Math.max(30, 42 * scale), background: `color-mix(in srgb, ${colorOf(n)} 26%, transparent)`, color: colorOf(n) }}
@@ -177,7 +183,7 @@ export function DiagramView({ entry, box }: ComponentViewProps) {
                       <DynamicIcon name={n.icon as IconName} size={Math.max(16, 24 * scale)} strokeWidth={2} fallback={() => null} />
                     </span>
                   )}
-                  <span title={n.label} className="line-clamp-2">
+                  <span title={n.label} className="line-clamp-2 min-w-0 leading-normal [overflow-wrap:anywhere]">
                     {n.label}
                   </span>
                 </motion.div>

@@ -1,5 +1,6 @@
 'use client';
 
+import { useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { DynamicIcon, type IconName } from 'lucide-react/dynamic';
 import { Lightbulb, Info, TriangleAlert, Sparkles } from 'lucide-react';
@@ -7,10 +8,14 @@ import { fitFont } from '../layout';
 import { RoughShape, roundedRect } from '../rough';
 import { isDrawn, useFocusOpacity, useStage, useTiming, type ComponentViewProps } from '../context';
 
-/** Long text: shrink to a minimum size, then clamp with the full text as a tooltip. */
+/**
+ * Long text: shrink to a minimum size, then clamp with the full text as a tooltip. Clamping clips at the box, so
+ * lines are "normal" height: the font's own ascent and descent, which holds everything it draws (Devanagari
+ * matras, tall handwritten strokes), whatever the script.
+ */
 function Clamp({ text, lines, className, style }: { text: string; lines: number; className?: string; style?: React.CSSProperties }) {
   return (
-    <span title={text} className={className} style={{ display: '-webkit-box', WebkitLineClamp: lines, WebkitBoxOrient: 'vertical', overflow: 'hidden', ...style }}>
+    <span title={text} className={className} style={{ display: '-webkit-box', WebkitLineClamp: lines, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 'normal', ...style }}>
       {text}
     </span>
   );
@@ -88,8 +93,18 @@ export function AnalogyView({ entry, box }: ComponentViewProps) {
   // "because You look…" reads oddly: lower-case the first letter of English text
   const why = /^[A-Z][a-z]/.test(raw) ? raw[0].toLowerCase() + raw.slice(1) : raw;
   const fs = fitFont(concept.length + like.length + why.length + 30, { w: box.w - 300, h: Math.min(box.h, 420) - 80 }, { min: 26, max: 40 });
-  // size the card to its content instead of the whole slot
-  const cardH = Math.min(box.h, Math.max(240, fs * 7.2));
+  // size the card to its content (measured, so a long "because" never hangs out of it) instead of the whole slot
+  const textRef = useRef<HTMLDivElement>(null);
+  const [textH, setTextH] = useState(fs * 5.6);
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    // board pixels: offsetHeight ignores the stage's scale. The observer also reports once when it starts.
+    const ro = new ResizeObserver(() => setTextH(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const cardH = Math.min(box.h, Math.max(240, textH + 76));
   const bulb = Math.min(110, cardH * 0.36);
   return (
     <div className="flex h-full w-full items-center justify-center" data-target={entry.stepId}>
@@ -114,7 +129,7 @@ export function AnalogyView({ entry, box }: ComponentViewProps) {
         >
           <Lightbulb className="text-[var(--hl)]" size={bulb} strokeWidth={1.5} />
         </motion.div>
-        <div className="font-hand min-w-0 flex-1 text-[var(--ink)]" style={{ fontSize: fs }}>
+        <div ref={textRef} className="font-hand min-w-0 flex-1 text-[var(--ink)]" style={{ fontSize: fs }}>
           <motion.div className="flex flex-wrap items-center gap-x-3 gap-y-2" initial={t.instant ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: t.dur(0.45), duration: t.dur(0.4) }}>
             <span className="text-[var(--ink-soft)]" style={{ fontSize: Math.max(22, fs * 0.75) }}>
               {words.thinkOf}
@@ -133,10 +148,10 @@ export function AnalogyView({ entry, box }: ComponentViewProps) {
             animate={{ opacity: 1, x: 0 }}
             transition={{ delay: t.dur(0.8), duration: t.dur(0.45) }}
           >
-            <Clamp text={like} lines={2} />
+            <Clamp text={like} lines={3} />
           </motion.div>
           <motion.div className="mt-3 text-[var(--ink-soft)]" style={{ fontSize: Math.max(22, fs * 0.8) }} initial={t.instant ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: t.dur(1.15), duration: t.dur(0.5) }}>
-            <Clamp text={`${words.because} ${why}`} lines={3} />
+            <Clamp text={`${words.because} ${why}`} lines={5} />
           </motion.div>
         </div>
       </div>
@@ -198,6 +213,8 @@ export function CompareView({ entry, box }: ComponentViewProps) {
   const chars = Math.max(...cols.map((c) => c.points.join(' ').length + c.points.length * 10));
   const fs = fitFont(chars, { w: colW - 60, h: box.h - 140 }, { min: 18, max: 32 });
   const drawnAll = cols.every((c) => isDrawn(entry, c.id));
+  // side by side, columns this narrow would cut words ("401 Unauthori"): stack them as rows instead
+  if (colW < 300 && box.w > box.h * 0.9) return <CompareRows entry={entry} box={box} />;
   return (
     <div className="flex h-full w-full items-center">
     <div className="relative flex w-full items-stretch" style={{ gap, maxHeight: box.h }}>
@@ -242,6 +259,52 @@ export function CompareView({ entry, box }: ComponentViewProps) {
         </motion.div>
       )}
     </div>
+    </div>
+  );
+}
+
+/** A comparison in a narrow slot: one row per column, its title on top and its points flowing beside each other. */
+function CompareRows({ entry, box }: Pick<ComponentViewProps, 'entry' | 'box'>) {
+  const cols = entry.props.columns as { id: string; title: string; points: string[] }[];
+  const t = useTiming();
+  const op = useFocusOpacity(entry.stepId);
+  const gap = 18;
+  const rowH = Math.min(240, (box.h - gap * (cols.length - 1)) / cols.length);
+  const chars = Math.max(...cols.map((c) => c.points.join('    ').length));
+  const fs = fitFont(chars, { w: box.w - 80, h: rowH * 0.55 }, { min: 20, max: 30 });
+  // the chalk face is narrow and small-looking: titles get 1.3x the points' size, on one line when they can
+  const titleFs = Math.max(fs * 1.15, Math.min(fs * 1.3, (box.w - 70) / (Math.max(4, ...cols.map((c) => c.title.length)) * 0.42)));
+  return (
+    <div className="flex h-full w-full flex-col justify-center" style={{ gap }}>
+      {cols.map((col, i) => {
+        const tone = `var(--c${(i % 5) + 1})`;
+        return isDrawn(entry, col.id) ? (
+          <motion.div
+            key={col.id}
+            data-target={col.id}
+            className="board-card relative flex flex-col justify-center gap-1 py-3 pl-8 pr-6"
+            style={{ minHeight: rowH * 0.6, ['--tone' as string]: tone }}
+            initial={t.instant ? false : { opacity: 0, x: -24 }}
+            animate={{ opacity: op(col.id), x: 0 }}
+            transition={{ duration: t.dur(0.5), delay: t.instant ? 0 : t.dur(i * 0.15) }}
+          >
+            <div className="absolute inset-y-0 left-0 w-2 rounded-l-[inherit]" style={{ background: tone }} />
+            <div className="font-chalk" style={{ fontSize: titleFs, color: tone }}>
+              {col.title}
+            </div>
+            <ul className="font-hand flex flex-wrap items-center gap-x-8 gap-y-1 text-[var(--ink)]" style={{ fontSize: fs }}>
+              {col.points.map((p, k) => (
+                <motion.li key={k} className="flex min-w-0 items-baseline gap-2.5" initial={t.instant ? false : { opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: t.instant ? 0 : t.dur(0.4 + k * 0.12) }}>
+                  <span className="h-[0.42em] w-[0.42em] shrink-0 translate-y-[-0.1em] rounded-full" style={{ background: tone }} />
+                  <Clamp text={p} lines={2} />
+                </motion.li>
+              ))}
+            </ul>
+          </motion.div>
+        ) : (
+          <div key={col.id} style={{ height: rowH * 0.6 }} />
+        );
+      })}
     </div>
   );
 }

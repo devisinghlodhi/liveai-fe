@@ -13,6 +13,7 @@ interface Frame {
   board: BoardState;
 }
 
+type CutText = { frame: number; c: string; side: string; px: number; text: string; by: string };
 interface ItemResult {
   frame: number;
   c: string;
@@ -37,7 +38,7 @@ export default function AuditView() {
   const [frames, setFrames] = useState<Frame[] | null>(null);
   const [batch, setBatch] = useState(0);
   const [result, setResult] = useState<string | null>(null);
-  const results = useRef<{ items: ItemResult[]; overlaps: number; perFrame: number[] }>({ items: [], overlaps: 0, perFrame: [] });
+  const results = useRef<{ items: ItemResult[]; overlaps: number; perFrame: number[]; cutText: CutText[] }>({ items: [], overlaps: 0, perFrame: [], cutText: [] });
   const missed = useRef<{ total: number; cues: number; examples: string[] }>({ total: 0, cues: 0, examples: [] });
   const root = useRef<HTMLDivElement>(null);
 
@@ -123,6 +124,9 @@ export default function AuditView() {
         kinds,
         smallTextByKind: items.filter((i) => i.minFont < 22).reduce<Record<string, number>>((m, i) => ((m[i.c] = (m[i.c] ?? 0) + 1), m), {}),
         clippedItems: items.filter((i) => i.clipped).map((i) => ({ c: i.c, lesson: frames[i.frame].title, scene: frames[i.frame].scene })),
+        cutText: results.current.cutText.length,
+        cutTextByKind: results.current.cutText.reduce<Record<string, number>>((m, x) => ((m[x.c] = (m[x.c] ?? 0) + 1), m), {}),
+        cutTextExamples: [...results.current.cutText.filter((x) => x.c !== "diagram"), ...results.current.cutText.filter((x) => x.c === "diagram")].slice(0, 25).map(({ frame: f, ...x }) => ({ ...x, lesson: frames[f].title, scene: frames[f].scene })),
         worst: [...items].sort((a, b) => b.spill - a.spill).slice(0, 8).map((i) => ({ ...i, lesson: frames[i.frame].title, scene: frames[i.frame].scene })),
       };
       const text = JSON.stringify(summary, null, 2);
@@ -159,7 +163,7 @@ export default function AuditView() {
             y0 = Math.min(y0, r.top);
             x1 = Math.max(x1, r.right);
             y1 = Math.max(y1, r.bottom);
-            if (node.closest('[data-credit]')) continue; // picture credits are small on purpose
+            if (node.closest('[data-credit], button')) continue; // picture credits and hover controls are small on purpose, not board text
             const hasText = [...node.childNodes].some((c) => c.nodeType === 3 && c.textContent!.trim());
             // computed sizes are in board pixels (the stage scales the whole board with a transform); the fit scales on top
             if (hasText && getComputedStyle(node).visibility !== 'hidden') minFont = Math.min(minFont, parseFloat(getComputedStyle(node).fontSize) * fit);
@@ -169,6 +173,40 @@ export default function AuditView() {
           const c = step.dataset.c ?? '?';
           results.current.items.push({ frame, c, spill: +Math.max(0, spill).toFixed(3), clipped, fit, minFont: Math.round(minFont === Infinity ? 99 : minFont) });
         });
+        // text cut off by a parent that clips (overflow hidden, or a mask): the glyph box of each text run must
+        // sit inside every clipping ancestor; headers and titles count too
+        const walker = document.createTreeWalker(fr, NodeFilter.SHOW_TEXT);
+        for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+          if (!t.textContent!.trim() || !t.parentElement || t.parentElement.closest('svg, [data-credit], button')) continue;
+          const range = document.createRange();
+          range.selectNodeContents(t);
+          for (const tr of range.getClientRects()) {
+            if (!tr.width || !tr.height) continue;
+            for (let el: HTMLElement | null = t.parentElement; el && el !== fr; el = el.parentElement) {
+              const cs = getComputedStyle(el);
+              const masked = cs.maskImage !== 'none' && cs.maskImage !== '';
+              // a scrolling panel (code following the highlighted line) hides lines on purpose
+              const clips = (o: string) => o === 'hidden' || o === 'clip';
+              const clipX = masked || clips(cs.overflowX);
+              const clipY = masked || clips(cs.overflowY);
+              if (!clipX && !clipY) continue;
+              const er = el.getBoundingClientRect();
+              const k = er.width / Math.max(1, el.offsetWidth || er.width); // screen px per board px
+              const cut = {
+                top: clipY ? (er.top - tr.top) / k : 0,
+                bottom: clipY ? (tr.bottom - er.bottom) / k : 0,
+                left: clipX ? (er.left - tr.left) / k : 0,
+                right: clipX ? (tr.right - er.right) / k : 0,
+              };
+              const [side, px] = Object.entries(cut).sort((a, b) => b[1] - a[1])[0];
+              if (px > 3) {
+                const c = t.parentElement.closest<HTMLElement>('[data-step]')?.dataset.c ?? 'title';
+                results.current.cutText.push({ frame, c, side, px: Math.round(px), text: t.textContent!.trim().slice(0, 40), by: `${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 3).join('.')}${masked ? ' (mask)' : ''}` });
+                break;
+              }
+            }
+          }
+        }
         for (let a = 0; a < boxes.length; a++)
           for (let b = a + 1; b < boxes.length; b++) {
             const A = boxes[a],
