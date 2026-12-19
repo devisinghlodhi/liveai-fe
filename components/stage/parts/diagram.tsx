@@ -237,7 +237,7 @@ export function SequenceView({ entry, box }: ComponentViewProps) {
             <RoughShape shape={{ kind: 'path', d: roundedRect(xOf(a) - Math.min(110, colW / 2 - 10), 4, Math.min(220, colW - 20), headH - 12, 14) }} seed={`${entry.stepId}-${a}`} stroke={`var(--c${(i % 5) + 1})`} draw={t.draw} duration={t.dur(0.5)} roughness={0.7} />
             <RoughShape shape={{ kind: 'line', x1: xOf(a), y1: headH, x2: xOf(a), y2: box.h - 6 }} seed={`${entry.stepId}-${a}-life`} stroke="var(--ink-soft)" strokeWidth={1.4} roughness={0.5} draw={t.draw} duration={t.dur(0.6)} />
             <text x={xOf(a)} y={headH / 2 + 6} textAnchor="middle" className="font-hand" fontSize={24} fill="var(--ink)">
-              {a}
+              {(entry.props.actorLabels as Record<string, string> | undefined)?.[a] ?? a}
             </text>
           </g>
         ))}

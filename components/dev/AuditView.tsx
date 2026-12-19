@@ -38,6 +38,7 @@ export default function AuditView() {
   const [batch, setBatch] = useState(0);
   const [result, setResult] = useState<string | null>(null);
   const results = useRef<{ items: ItemResult[]; overlaps: number; perFrame: number[] }>({ items: [], overlaps: 0, perFrame: [] });
+  const missed = useRef<{ total: number; cues: number; examples: string[] }>({ total: 0, cues: 0, examples: [] });
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -52,6 +53,11 @@ export default function AuditView() {
         const { events } = await api.lesson(l.id);
         const items = buildTimeline(dedupeBySeq(events)).items;
         const tracker = new BoardTracker();
+        // cues that pointed at nothing on the board (a lost animation each)
+        const last = tracker.before(items, items.length);
+        missed.current.total += last.missed.length;
+        missed.current.cues += items.reduce((n, it) => n + (it.kind === 'step' ? it.chunks.reduce((m, ch) => m + ch.cues.length, 0) : 0), 0);
+        missed.current.examples.push(...last.missed.slice(0, 3).map((m) => `${l.title.slice(0, 24)}: ${m}`));
         items.forEach((it, i) => {
           if (it.kind !== 'step') return;
           const next = items[i + 1];
@@ -83,6 +89,8 @@ export default function AuditView() {
         shrunkHard: items.filter((i) => i.fit < 0.75).length,
         smallText: items.filter((i) => i.minFont < 22).length,
         overlaps,
+        missedCues: `${missed.current.total} of ${missed.current.cues}`,
+        missedExamples: missed.current.examples.slice(0, 12),
         notesShare: +((kinds.note ?? 0) / n).toFixed(2),
         kinds,
         smallTextByKind: items.filter((i) => i.minFont < 22).reduce<Record<string, number>>((m, i) => ((m[i.c] = (m[i.c] ?? 0) + 1), m), {}),
