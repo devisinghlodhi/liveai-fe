@@ -1,3 +1,4 @@
+import { PageTransition } from '@/components/ui/PageTransition';
 import { Suspense } from 'react';
 import CourseOverview from '@/components/course/CourseOverview';
 
@@ -10,8 +11,10 @@ async function Overview({ params }: { params: PageProps<'/courses/[id]'>['params
 
 export default function CoursePage(props: PageProps<'/courses/[id]'>) {
   return (
-    <Suspense fallback={<div className="p-6 text-[var(--muted)]">Loading…</div>}>
-      <Overview params={props.params} />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<div className="p-6 text-[var(--muted)]">Loading…</div>}>
+        <Overview params={props.params} />
+      </Suspense>
+    </PageTransition>
   );
 }

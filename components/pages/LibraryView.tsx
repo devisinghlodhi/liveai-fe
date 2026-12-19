@@ -1,7 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { motion } from 'motion/react';
+import { Orb } from '../ui/orb';
+import { spotlight } from '@/lib/ui/spotlight';
 import { Play, RotateCcw, Trash2, RefreshCw, Plus, GraduationCap } from 'lucide-react';
 import { teachingLanguage, type CourseSummary, type LessonSummary } from '@liveai/protocol';
 import { DEPTH_LABEL, hours, ProgressBar } from '../course/shared';
@@ -74,28 +77,32 @@ export default function LibraryView() {
           <p className="text-sm text-amber-300">{error}</p>
         </Card>
       )}
-      <div className="mb-5 flex items-center gap-1 border-b border-[var(--line)]">
-        {(['courses', 'quick'] as const).map((k) => (
-          <button key={k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-4 py-2 text-sm ${tab === k ? 'border-[var(--accent)] text-[var(--text)]' : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}`}>
-            {k === 'courses' ? `${t('Courses')}${courses ? ` (${courses.length})` : ''}` : `${t('Quick classes')}${lessons ? ` (${lessons.length})` : ''}`}
-          </button>
-        ))}
+      <div className="mb-6 flex items-center gap-2">
+        <div className="glass-soft flex items-center gap-1 rounded-xl p-1" role="tablist">
+          {(['courses', 'quick'] as const).map((k) => (
+            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`relative rounded-lg px-4 py-1.5 text-sm transition-colors ${tab === k ? 'text-[var(--text)]' : 'text-[var(--muted)] hover:text-[var(--text)]'}`}>
+              {tab === k && <motion.span layoutId="library-tab" className="absolute inset-0 rounded-lg border border-[var(--line)] bg-white/[0.08]" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+              <span className="relative">{k === 'courses' ? `${t('Courses')}${courses ? ` (${courses.length})` : ''}` : `${t('Quick classes')}${lessons ? ` (${lessons.length})` : ''}`}</span>
+            </button>
+          ))}
+        </div>
         {tab === 'courses' && (
-          <Link href="/courses/new" className={`${btnCls} mb-1 ml-auto`}>
+          <Link href="/courses/new" className="btn-primary ml-auto px-3.5 py-1.5 text-sm">
             <Plus size={14} /> {t('New course')}
           </Link>
         )}
       </div>
       {tab === 'courses' && (
         <>
+          {courses === null && !error && <Skeletons />}
           {courses?.length === 0 && !error && (
-            <p className="text-[var(--muted)]">
+            <Empty>
               {t('No courses yet.')} <Link className="text-[var(--accent)] underline" href="/courses/new">{t('Plan your first course')}</Link>: {t('pick a topic and how deep to go.')}
-            </p>
+            </Empty>
           )}
           <ul className="space-y-3">
             {courses?.map((c) => (
-              <li key={c.id} className="rounded-2xl glass p-4">
+              <li key={c.id} onPointerMove={spotlight} className="spotlight glass rounded-2xl p-4" style={{ ['--spot' as string]: '#34d399' }}>
                 <div className="flex flex-wrap items-start gap-3">
                   <GraduationCap size={20} className="mt-1 text-[var(--accent)]" />
                   <div className="min-w-0 flex-1">
@@ -133,18 +140,18 @@ export default function LibraryView() {
           </ul>
         </>
       )}
-      {tab === 'quick' && lessons === null && <p className="text-[var(--muted)]">{t('Loading…')}</p>}
+      {tab === 'quick' && lessons === null && !error && <Skeletons />}
       {tab === 'quick' && lessons?.length === 0 && !error && (
-        <p className="text-[var(--muted)]">
+        <Empty>
           {t('No lessons yet.')} <Link className="text-[var(--accent)] underline" href="/">{t('Ask the teacher something')}</Link> {t('and it will show up here.')}
-        </p>
+        </Empty>
       )}
       {tab === 'quick' && <ul className="space-y-3">
         {lessons?.map((l) => {
           const st = STATUS[l.status];
           const canResume = !!l.lastPosition?.step;
           return (
-            <li key={l.id} className="rounded-2xl glass p-4">
+            <li key={l.id} onPointerMove={spotlight} className="spotlight glass rounded-2xl p-4">
               <div className="flex flex-wrap items-start gap-3">
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate text-lg font-semibold">{l.title}</h2>
@@ -189,5 +196,24 @@ export default function LibraryView() {
         })}
       </ul>}
     </Shell>
+  );
+}
+
+function Skeletons() {
+  return (
+    <div className="space-y-3" aria-hidden>
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="skeleton h-24" />
+      ))}
+    </div>
+  );
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return (
+    <div className="glass-soft flex flex-col items-center gap-4 rounded-3xl px-6 py-12 text-center text-[var(--muted)]">
+      <Orb state="idle" size={44} live={false} />
+      <p className="max-w-md">{children}</p>
+    </div>
   );
 }

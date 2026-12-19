@@ -1,3 +1,4 @@
+import { PageTransition } from '@/components/ui/PageTransition';
 import { Suspense } from 'react';
 import TutorApp from '@/components/TutorApp';
 
@@ -11,8 +12,10 @@ async function Tutor({ searchParams }: { searchParams: PageProps<'/learn'>['sear
 
 export default function Page(props: PageProps<'/learn'>) {
   return (
-    <Suspense fallback={<div className="p-6 text-[var(--muted)]">Loading…</div>}>
-      <Tutor searchParams={props.searchParams} />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<div className="p-6 text-[var(--muted)]">Loading…</div>}>
+        <Tutor searchParams={props.searchParams} />
+      </Suspense>
+    </PageTransition>
   );
 }

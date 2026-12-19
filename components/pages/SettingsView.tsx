@@ -177,11 +177,11 @@ export default function SettingsView() {
               <button
                 key={id}
                 onClick={() => void save({ llmProvider: id })}
-                className={`rounded-xl border p-3 text-left transition ${active ? 'border-[var(--accent)] bg-[var(--panel-2)]' : 'border-[var(--line)] hover:border-[var(--muted)]'}`}
+                className={`rounded-2xl border p-3 text-left transition duration-200 ${active ? 'border-[color-mix(in_srgb,var(--accent)_70%,transparent)] bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] shadow-[0_0_30px_-12px_var(--accent)]' : 'border-[var(--line)] hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:bg-white/[0.03]'}`}
               >
                 <div className="flex items-center gap-2">
                   <span className="font-medium">{t(PROVIDER_INFO[id].name)}</span>
-                  {active && <span className="ml-auto rounded-full bg-[var(--accent)] px-2 text-xs text-black">{t('active')}</span>}
+                  {active && <span className="ml-auto rounded-full bg-[var(--accent)] px-2 text-xs font-medium text-black shadow-[var(--glow-accent)]">{t('active')}</span>}
                 </div>
                 <p className="mt-1 text-xs text-[var(--muted)]">{t(PROVIDER_INFO[id].hint)}</p>
                 <p className="mt-2 flex items-center gap-1 text-xs">

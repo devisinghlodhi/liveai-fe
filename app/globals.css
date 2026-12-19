@@ -385,6 +385,24 @@ body::after {
   to { transform: translateX(60%); }
 }
 
+/* ---- Page transitions (React <ViewTransition>, see PageTransition.tsx) ---- */
+::view-transition-old(.page) {
+  animation: vt-out 160ms var(--ease-in-out) both;
+}
+::view-transition-new(.page) {
+  animation: vt-in 340ms var(--ease-out) 60ms both;
+}
+@keyframes vt-out {
+  to { opacity: 0; transform: translateY(-6px) scale(0.995); filter: blur(4px); }
+}
+@keyframes vt-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.995); filter: blur(6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(.page),
+  ::view-transition-new(.page) { animation: none; }
+}
+
 /* ---- Board surfaces ----------------------------------------------------- */
 
 /* fine grain, shared by both themes (alpha comes from the theme) */
@@ -500,6 +518,16 @@ body::after {
   body::before { animation: none !important; }
   .spotlight,
   .btn-primary { transition: none; }
+}
+
+/* form controls follow the theme */
+input[type='range'],
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--accent);
+}
+select {
+  color-scheme: dark;
 }
 
 kbd {
