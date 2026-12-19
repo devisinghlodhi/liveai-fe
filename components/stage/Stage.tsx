@@ -228,7 +228,8 @@ function useTargetRects(wrapper: React.RefObject<HTMLDivElement | null>, board: 
       if (!el) return null;
       const wr = root.getBoundingClientRect();
       const k = wr.width / area.w;
-      const r = el.getBoundingClientRect();
+      // the whole item: hug what is drawn (a note card, a picture), not the empty slot around it
+      const r = el === step ? drawnBounds(step) : el.getBoundingClientRect();
       if (!r.width && !r.height) return null;
       return { x: (r.left - wr.left) / k, y: (r.top - wr.top) / k, w: r.width / k, h: r.height / k };
     };
@@ -447,4 +448,24 @@ function Pen({ at, target }: { at: Rect; target: string }) {
       )}
     </>
   );
+}
+
+/** The union of what is actually drawn inside a board item (wrappers as big as the slot are skipped). */
+function drawnBounds(step: HTMLElement): DOMRect {
+  const box = step.getBoundingClientRect();
+  let x0 = Infinity,
+    y0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity;
+  for (const node of step.querySelectorAll<Element>('*')) {
+    if (node.closest('svg') && node.tagName.toLowerCase() !== 'svg') continue;
+    const r = node.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    if (r.width >= box.width - 4 && r.height >= box.height - 4) continue; // a slot-sized wrapper
+    x0 = Math.min(x0, r.left);
+    y0 = Math.min(y0, r.top);
+    x1 = Math.max(x1, r.right);
+    y1 = Math.max(y1, r.bottom);
+  }
+  return x1 > x0 ? new DOMRect(x0, y0, x1 - x0, y1 - y0) : box;
 }

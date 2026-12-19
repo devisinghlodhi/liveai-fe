@@ -19,7 +19,7 @@ function positions(items: TimelineItem[]) {
 }
 
 describe('board reducer', () => {
-  for (const id of ['dns', 'binary-search', 'pythagoras', 'rest-vs-graphql', 'components-tour', 'broken'] as const) {
+  for (const id of ['dns', 'binary-search', 'pythagoras', 'rest-vs-graphql', 'components-tour', 'broken', 'seasons'] as const) {
     it(`${id}: seeking to any position gives the same frame as sequential play`, () => {
       const items = timeline(id).items;
       const tracker = new BoardTracker();

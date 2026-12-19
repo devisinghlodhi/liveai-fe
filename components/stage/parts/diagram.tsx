@@ -109,7 +109,7 @@ export function DiagramView({ entry, box }: ComponentViewProps) {
   const pad = 30;
   const fitOf = (l: { width: number; height: number }) => Math.min(1.5, (box.w - pad * 2) / Math.max(1, l.width), (box.h - pad * 2) / Math.max(1, l.height));
   // keep the teacher's direction unless the other one is clearly more readable in this slot
-  const layout = fitOf(layouts.other) > fitOf(layouts.asked) * 1.25 ? layouts.other : layouts.asked;
+  const layout = fitOf(layouts.other) > fitOf(layouts.asked) * 1.1 ? layouts.other : layouts.asked;
   const scale = fitOf(layout);
   const ox = (box.w - layout.width * scale) / 2;
   const oy = (box.h - layout.height * scale) / 2;
