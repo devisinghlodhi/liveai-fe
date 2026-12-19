@@ -305,7 +305,7 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
           <div className="hidden w-80 shrink-0 lg:block">
             <SidePanel
               course={s.course ? <CoursePanel course={s.course} classId={s.classId} opening={s.openingClass} onOpen={(id) => { void c?.engine.unlock(); void c?.openClass(s.course!.id, id); }} onOpenSection={(id) => { void c?.engine.unlock(); void c?.openSection(s.course!.id, id); }} /> : undefined}
-              timeline={timeline} player={player} onSeek={(i) => c?.engine.seek(i)} onDemo={(id) => { void c?.engine.unlock(); c?.startDemo(id); }} />
+              timeline={timeline} player={player} onSeek={(i) => c?.engine.seek(i)} />
           </div>
         )}
       </div>
