@@ -2,21 +2,12 @@
 
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  Captions as CaptionsIcon,
-  ChevronLeft,
-  ChevronRight,
-  Loader2,
+  Keyboard,
   Mic,
-  Minus,
-  Pause,
-  Play,
-  Plus,
-  RotateCcw,
   Send,
-  Square,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { CheckItem, Timeline } from '@liveai/protocol';
 import type { EngineSnapshot } from '@/lib/player/engine';
 import { dismissNotice, useTutor, type Notice } from '@/lib/store';
@@ -39,16 +30,16 @@ export function Captions({ player, show }: { player: EngineSnapshot; show: boole
   }, [active]);
   let text = cap?.text ?? '';
   if (player.status === 'thinking' && player.thinkingSince && Date.now() - player.thinkingSince > 8000) text = 'Still thinking…';
-  if (!show) return <div className="h-14" aria-hidden />;
+  if (!show || !words0(text)) return null;
   const words = text.split(/\s+/).filter(Boolean);
   // active word estimated by position: good enough, exact timing isn't required
   const progress = cap && active ? Math.min(1, (Date.now() - cap.startedAt) / Math.max(1, cap.durationMs)) : 1;
   const current = Math.floor(progress * words.length);
   return (
-    <div className="flex h-14 items-center justify-center px-6" aria-live="polite" aria-atomic="true">
-      <p className="max-w-4xl text-center text-lg leading-snug">
+    <div className="flex justify-center px-6" aria-live="polite" aria-atomic="true">
+      <p className="max-w-4xl rounded-xl bg-black/60 px-4 py-1.5 text-center text-lg leading-snug backdrop-blur-sm">
         {words.map((w, i) => (
-          <span key={i} className={i === current && active ? 'text-[var(--accent)]' : i < current || !active ? 'text-[var(--text)]' : 'text-[var(--muted)]'}>
+          <span key={i} className={i === current && active ? 'text-[var(--accent)]' : i < current || !active ? 'text-white' : 'text-white/55'}>
             {w}{' '}
           </span>
         ))}
@@ -56,6 +47,8 @@ export function Captions({ player, show }: { player: EngineSnapshot; show: boole
     </div>
   );
 }
+
+const words0 = (t: string) => t.trim().length > 0;
 
 /* --------------------------------------------------------------- input bar */
 
@@ -65,19 +58,25 @@ export function InputBar(props: {
   onPttUp: () => void;
   canNew: boolean;
   onNew: (text: string) => void;
+  /** Mini dock: only the mic and a keyboard button (the text box stays mounted, so a draft survives). */
+  collapsed?: boolean;
+  onExpand?: () => void;
+  inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const voice = useTutor((s) => s.voice);
   const status = useTutor((s) => s.player.status);
   const hindi = useTutor((s) => s.settings.language.toLowerCase().startsWith('hi'));
   const [text, setText] = useState('');
-  const input = useRef<HTMLInputElement>(null);
+  const ownInput = useRef<HTMLInputElement>(null);
+  const input = props.inputRef ?? ownInput;
   // a low-confidence transcript lands here for editing
   useEffect(() => {
     if (voice.editable) {
       setText(voice.editable);
-      input.current?.focus();
+      if (props.collapsed) props.onExpand?.();
+      else input.current?.focus();
     }
-  }, [voice.editable]);
+  }, [voice.editable]); // eslint-disable-line react-hooks/exhaustive-deps
   const send = (asNew = false) => {
     const t = text.trim();
     if (!t) return;
@@ -87,7 +86,7 @@ export function InputBar(props: {
   };
   const listening = voice.active || status === 'listening';
   return (
-    <div className="flex items-center gap-2 rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-2">
+    <div className={`flex items-center ${props.collapsed ? 'gap-1.5' : 'gap-1.5 rounded-full bg-black/25 p-1'}`}>
       <button
         aria-label="Hold to talk"
         title={voice.supported ? 'Hold to talk (or hold Space)' : 'Voice input is unavailable here; type instead'}
@@ -99,11 +98,22 @@ export function InputBar(props: {
         }}
         onPointerUp={props.onPttUp}
         onPointerCancel={props.onPttUp}
-        className={`relative flex h-11 w-11 shrink-0 select-none items-center justify-center rounded-xl transition ${listening ? 'bg-red-500 text-white' : 'bg-[var(--panel-2)] text-[var(--text)] hover:bg-[var(--line)]'} disabled:opacity-40`}
+        className={`relative flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-full transition ${listening ? 'bg-red-500 text-white' : 'bg-white/10 text-[var(--text)] hover:bg-white/20'} disabled:opacity-40`}
       >
-        <Mic size={20} />
-        {listening && <span className="absolute inset-0 animate-ping rounded-xl bg-red-500/40" />}
+        <Mic size={18} />
+        {listening && <span className="absolute inset-0 animate-ping rounded-full bg-red-500/40" />}
       </button>
+      {props.collapsed && (
+        <button
+          aria-label="Type a question (/)"
+          title="Type a question (/)"
+          onClick={props.onExpand}
+          className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text)] hover:bg-white/10 ${text.trim() ? 'text-[var(--accent)]' : ''}`}
+        >
+          <Keyboard size={18} />
+          {text.trim() && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--accent)]" title="You have an unsent question" />}
+        </button>
+      )}
       <input
         ref={input}
         value={listening ? voice.partial || 'Listening…' : text}
@@ -122,74 +132,17 @@ export function InputBar(props: {
               ? 'कुछ भी पूछें… (बोलने के लिए Space दबाकर रखें)'
               : 'Ask anything… (hold Space to talk)'
         }
-        className={`h-11 min-w-0 flex-1 bg-transparent px-2 text-base outline-none placeholder:text-[var(--muted)] ${listening ? 'italic text-[var(--muted)]' : ''}`}
+        onKeyUp={(e) => e.key === 'Escape' && input.current?.blur()}
+        className={`${props.collapsed ? 'hidden' : ''} h-10 min-w-0 flex-1 bg-transparent px-2 text-[15px] outline-none placeholder:text-[var(--muted)] ${listening ? 'italic text-[var(--muted)]' : ''}`}
       />
-      {props.canNew && text.trim() && (
-        <button onClick={() => send(true)} title="Start a new lesson on this (Shift+Enter)" className="h-11 shrink-0 rounded-xl px-3 text-sm text-[var(--muted)] hover:bg-[var(--panel-2)]">
+      {!props.collapsed && props.canNew && text.trim() && (
+        <button onClick={() => send(true)} title="Start a new lesson on this (Shift+Enter)" className="h-10 shrink-0 rounded-full px-3 text-sm text-[var(--muted)] hover:bg-white/10">
           New lesson
         </button>
       )}
-      <button aria-label="Send" onClick={() => send()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-black disabled:opacity-40" disabled={!text.trim() || listening}>
-        <Send size={18} />
-      </button>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------- control bar */
-
-export function ControlBar(props: {
-  player: EngineSnapshot;
-  speed: number;
-  captions: boolean;
-  generating: boolean;
-  hasLesson: boolean;
-  onToggle: () => void;
-  onPrev: () => void;
-  onNext: () => void;
-  onRestart: () => void;
-  onSpeed: (d: number) => void;
-  onCaptions: () => void;
-  onCancel: () => void;
-  onStop: () => void;
-}) {
-  const st = props.player.status;
-  const playing = st === 'playing' || st === 'buffering';
-  const btn = 'flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text)] hover:bg-[var(--panel-2)] disabled:opacity-30';
-  return (
-    <div className="flex items-center gap-1">
-      <button className={btn} onClick={props.onPrev} disabled={!props.hasLesson} aria-label="Previous step (J)" title="Previous step (J)">
-        <ChevronLeft size={20} />
-      </button>
-      <button className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--text)] text-black disabled:opacity-30" onClick={props.onToggle} disabled={!props.hasLesson} aria-label={playing ? 'Pause (K)' : 'Play (K)'} title={playing ? 'Pause (K)' : 'Play (K)'}>
-        {st === 'thinking' ? <Loader2 className="animate-spin" size={20} /> : playing ? <Pause size={20} /> : <Play size={20} className="ml-0.5" />}
-      </button>
-      <button className={btn} onClick={props.onNext} disabled={!props.hasLesson} aria-label="Next step (L)" title="Next step (L)">
-        <ChevronRight size={20} />
-      </button>
-      <button className={btn} onClick={props.onRestart} disabled={!props.hasLesson} aria-label="Restart" title="Restart from the beginning">
-        <RotateCcw size={16} />
-      </button>
-      <div className="mx-2 flex items-center gap-1 rounded-lg bg-[var(--panel-2)] px-1">
-        <button className={btn} onClick={() => props.onSpeed(-0.25)} aria-label="Slower (−)" title="Slower (−)">
-          <Minus size={14} />
-        </button>
-        <span className="w-12 text-center text-sm tabular-nums">{props.speed.toFixed(2).replace(/0$/, '')}×</span>
-        <button className={btn} onClick={() => props.onSpeed(0.25)} aria-label="Faster (+)" title="Faster (+)">
-          <Plus size={14} />
-        </button>
-      </div>
-      <button className={`${btn} ${props.captions ? 'text-[var(--accent)]' : ''}`} onClick={props.onCaptions} aria-label="Captions (C)" title="Captions (C)">
-        <CaptionsIcon size={18} />
-      </button>
-      {props.generating && (
-        <button className="ml-2 flex h-9 items-center gap-1 rounded-lg px-3 text-sm text-[var(--muted)] hover:bg-[var(--panel-2)]" onClick={props.onCancel} title="Stop generating the rest of this lesson">
-          <X size={14} /> Stop generating
-        </button>
-      )}
-      {(playing || st === 'paused' || st === 'resumePrompt') && (
-        <button className={btn} onClick={props.onStop} aria-label="Stop" title="Stop">
-          <Square size={14} />
+      {!props.collapsed && (
+        <button aria-label="Send" onClick={() => send()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-black disabled:opacity-40" disabled={!text.trim() || listening}>
+          <Send size={16} />
         </button>
       )}
     </div>
@@ -236,7 +189,7 @@ export function CheckCard({ check, result, onAnswer, onSkip }: { check: CheckIte
   const [typed, setTyped] = useState('');
   const c = check.check;
   return (
-    <motion.div className="absolute inset-x-0 bottom-10 mx-auto w-[980px] rounded-2xl border-2 border-[var(--c1)] bg-[color-mix(in_srgb,var(--board)_94%,black)] p-8 text-[var(--ink)] shadow-2xl" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}>
+    <motion.div className="absolute inset-x-0 bottom-[190px] mx-auto w-[980px] rounded-2xl border-2 border-[var(--c1)] bg-[color-mix(in_srgb,var(--board)_94%,black)] p-8 text-[var(--ink)] shadow-2xl" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}>
       <div className="font-chalk mb-1 text-[30px] text-[var(--c1)]">Quick check</div>
       <div className="font-hand mb-5 text-[36px] leading-tight">{c.question}</div>
       {!result ? (

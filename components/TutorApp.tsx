@@ -4,19 +4,25 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookOpen, Settings as SettingsIcon, Wifi, WifiOff, Volume2, VolumeX, Captions as CaptionsIcon, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { teachingLanguage, type StepItem } from '@liveai/protocol';
+import type { StepItem } from '@liveai/protocol';
 import { BoardTracker, emptyBoard, type BoardState } from '@/lib/board';
 import { TutorController } from '@/lib/controller';
 import { useTutor } from '@/lib/store';
 import { Stage } from './stage/Stage';
-import { Captions, CheckCard, ControlBar, InputBar, Notices, Scrubber } from './ui/controls';
+import { Captions, CheckCard, Notices } from './ui/controls';
+import { PlayerDock, useAutoHide } from './ui/dock';
 import { DebugOverlay, SidePanel } from './ui/panels';
 import { LanguageSwitch } from './ui/LanguageSwitch';
+import { CourseBar } from './course/CourseBar';
+import { CoursePanel } from './course/CoursePanel';
+import { NextClassCard } from './course/NextClassCard';
+import { StartChoice } from './course/StartChoice';
 
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
 
-export default function TutorApp({ initialLesson, resume, debug }: { initialLesson?: string; resume?: boolean; debug?: boolean }) {
+export default function TutorApp({ initialLesson, initialCourse, initialClass, initialSection, resume, debug }: { initialLesson?: string; initialCourse?: string; initialClass?: string; initialSection?: string; resume?: boolean; debug?: boolean }) {
   const ctl = useRef<TutorController | null>(null);
+  const focusAsk = useRef<(() => void) | null>(null);
   const [ready, setReady] = useState(false);
   const [panel, setPanel] = useState(true);
   const s = useTutor();
@@ -27,10 +33,14 @@ export default function TutorApp({ initialLesson, resume, debug }: { initialLess
     ctl.current = c;
     void c.init().then(() => {
       setReady(true);
-      if (initialLesson) void c.openLesson(initialLesson, !!resume);
+      if (initialCourse && initialSection) void c.openSection(initialCourse, initialSection);
+      else if (initialCourse) void c.openClass(initialCourse, initialClass || undefined);
+      else if (initialLesson) void c.openLesson(initialLesson, !!resume);
     });
     return () => c.dispose();
-  }, [initialLesson, resume]);
+  }, [initialLesson, initialCourse, initialClass, initialSection, resume]);
+  const [hideNext, setHideNext] = useState<string | null>(null);
+  const inClass = !!s.course && !!s.classId && !!s.classLessonId && s.lessonId === s.classLessonId;
 
   /* ---------------------------------------------------------------- board */
   const mainTracker = useMemo(() => new BoardTracker(), [s.lessonId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -79,6 +89,10 @@ export default function TutorApp({ initialLesson, resume, debug }: { initialLess
       else if (k === 'c') void c.updateSettings({ captions: !useTutor.getState().settings.captions });
       else if (k === 'm') c.toggleMute();
       else if (k === 'escape') c.pttCancelNow();
+      else if (k === '/') {
+        e.preventDefault();
+        focusAsk.current?.();
+      }
     };
     const up = (e: KeyboardEvent) => {
       if (e.code === 'Space' && spaceDown) {
@@ -99,12 +113,30 @@ export default function TutorApp({ initialLesson, resume, debug }: { initialLess
   const status = player.status;
   const needsStart = ready && player.needsGesture;
 
+  /* ------------------------------------------------- floating controls */
+  const stageArea = useRef<HTMLDivElement>(null);
+  const askInput = useRef<HTMLInputElement>(null);
+  const [overDock, setOverDock] = useState(false);
+  const [dockFocus, setDockFocus] = useState(false);
+  const watching = status === 'playing' || status === 'buffering';
+  const showingNext = inClass && player.finished && !!timeline.end && hideNext !== s.classId;
+  // the full controls stay up whenever there is something to do with them
+  const pinned = !hasLesson || !watching || overDock || dockFocus || s.voice.active || !!s.error || showingNext || needsStart;
+  const dock = useAutoHide(stageArea, pinned);
+  const wakeDock = dock.wake;
+  useEffect(() => {
+    focusAsk.current = () => {
+      wakeDock();
+      requestAnimationFrame(() => askInput.current?.focus());
+    };
+  }, [wakeDock]);
+
   const overlay = (
     <>
       <AnimatePresence>{player.check && status === 'checking' && c && <CheckCard key="check" check={player.check} result={player.checkResult} onAnswer={(a) => c.engine.answerCheck(a)} onSkip={() => c.engine.skipCheck()} />}</AnimatePresence>
       <AnimatePresence>
         {status === 'resumePrompt' && c && (
-          <motion.div key="resume" className="absolute bottom-10 left-10 flex items-center gap-4 rounded-2xl bg-black/60 px-6 py-4 text-[24px] text-white" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+          <motion.div key="resume" className="absolute bottom-[190px] left-10 flex items-center gap-4 rounded-2xl bg-black/60 px-6 py-4 text-[24px] text-white" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
             <span className="font-hand">Shall we continue?</span>
             <button className="rounded-xl bg-[var(--hl)] px-5 py-2 font-semibold text-black" onClick={() => c.engine.continueLesson()}>
               Continue
@@ -113,7 +145,23 @@ export default function TutorApp({ initialLesson, resume, debug }: { initialLess
           </motion.div>
         )}
       </AnimatePresence>
-      {!hasLesson && status !== 'thinking' && <EmptyBoard />}
+      <AnimatePresence>
+        {showingNext && c && (
+          <NextClassCard course={s.course!} classId={s.classId!} onOpen={(id) => void c.openClass(s.course!.id, id)} onOpenSection={(id) => void c.openSection(s.course!.id, id)} onClose={() => setHideNext(s.classId)} />
+        )}
+      </AnimatePresence>
+      {!hasLesson && status !== 'thinking' && !s.openingClass && <EmptyBoard />}
+      {s.openingClass?.startsWith('section:') && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[var(--board)]">
+          <div className="font-hand flex items-center gap-3 text-[34px] text-[var(--ink-soft)]">
+            <span className="inline-block h-3 w-3 animate-bounce rounded-full bg-[var(--hl)]" />
+            <span className="inline-block h-3 w-3 animate-bounce rounded-full bg-[var(--hl)] [animation-delay:120ms]" />
+            <span className="inline-block h-3 w-3 animate-bounce rounded-full bg-[var(--hl)] [animation-delay:240ms]" />
+            <span className="ml-2">Preparing the next section</span>
+          </div>
+          <div className="font-hand text-[26px] text-[var(--ink-soft)]">{s.course?.sections.find((x) => `section:${x.id}` === s.openingClass)?.title}</div>
+        </div>
+      )}
       {status === 'thinking' && !showAside && (
         <div className="absolute inset-0 flex items-center justify-center">
           <div className="font-hand flex items-center gap-3 text-[34px] text-[var(--ink-soft)]">
@@ -132,6 +180,7 @@ export default function TutorApp({ initialLesson, resume, debug }: { initialLess
       <header className="flex items-center gap-3 px-1">
         <div className="font-chalk text-3xl leading-none text-[var(--accent)]">AI Visual Tutor</div>
         <StatusPill onMute={() => ctl.current?.toggleMute()} />
+        {inClass && <CourseBar course={s.course!} classId={s.classId!} />}
         <div className="ml-auto flex items-center gap-1">
           <span className="mr-2">
             <LanguageSwitch value={settings.language} onChange={(code) => ctl.current?.setLanguage(code)} />
@@ -156,7 +205,7 @@ export default function TutorApp({ initialLesson, resume, debug }: { initialLess
 
       <div className="flex min-h-0 flex-1 gap-3">
         <main className="flex min-w-0 flex-1 flex-col gap-2">
-          <div className="relative min-h-0 flex-1">
+          <div ref={stageArea} className={`relative min-h-0 flex-1 ${dock.visible ? '' : 'cursor-none'}`}>
             <Stage
               board={board}
               aside={showAside && asideBoard ? { board: asideBoard, reason: asideTrack!.start.reason } : null}
@@ -169,42 +218,31 @@ export default function TutorApp({ initialLesson, resume, debug }: { initialLess
               onSuggest={(t) => c?.ask(t)}
               overlay={overlay}
             />
-            <AnimatePresence>
-              {needsStart && c && (
-                <motion.div key="start" className="absolute inset-0 z-10 flex items-center justify-center bg-black/55 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                  <div className="flex flex-col items-center gap-6">
-                    <button onClick={() => void c.engine.unlock()} className="font-chalk rounded-2xl bg-[var(--accent)] px-10 py-5 text-4xl text-black shadow-2xl transition hover:scale-105">
-                      {teachingLanguage(settings.language).code === 'hi-IN' ? 'क्लास शुरू करें' : 'Start class'}
-                    </button>
-                    <div className="flex flex-col items-center gap-2">
-                      <span className="text-sm text-white/70">Teach me in · मुझे इसमें पढ़ाएँ</span>
-                      <LanguageSwitch size="lg" value={settings.language} onChange={(code) => c.setLanguage(code)} />
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-          <Captions player={player} show={settings.captions} />
-          <Scrubber timeline={timeline} player={player} onSeek={(i) => c?.engine.seek(i)} />
-          <div className="flex flex-wrap items-center gap-3">
-            <ControlBar
-              player={player}
-              speed={settings.speed}
-              captions={settings.captions}
-              generating={s.generating}
-              hasLesson={hasLesson}
-              onToggle={() => c?.engine.togglePlay()}
-              onPrev={() => c?.engine.prev()}
-              onNext={() => c?.engine.next()}
-              onRestart={() => c?.engine.seek(0)}
-              onSpeed={(d) => c?.setSpeed(settings.speed + d)}
-              onCaptions={() => c?.updateSettings({ captions: !settings.captions })}
-              onCancel={() => c?.cancelGeneration()}
-              onStop={() => c?.engine.stop()}
-            />
-            <div className="min-w-[320px] flex-1">
-              <InputBar
+            <motion.div className="pointer-events-none absolute inset-x-0 z-20" animate={{ bottom: dock.visible && hasLesson ? 132 : 72 }} transition={{ duration: 0.25 }}>
+              <Captions player={player} show={settings.captions} />
+            </motion.div>
+            {!needsStart && (
+              <PlayerDock
+                visible={dock.visible}
+                player={player}
+                timeline={timeline}
+                speed={settings.speed}
+                captions={settings.captions}
+                generating={s.generating}
+                hasLesson={hasLesson}
+                inputRef={askInput}
+                onHover={setOverDock}
+                onFocusWithin={setDockFocus}
+                onWake={dock.wake}
+                onToggle={() => c?.engine.togglePlay()}
+                onPrev={() => c?.engine.prev()}
+                onNext={() => c?.engine.next()}
+                onRestart={() => c?.engine.seek(0)}
+                onSpeed={(v) => c?.setSpeed(v)}
+                onCaptions={() => c?.updateSettings({ captions: !settings.captions })}
+                onCancel={() => c?.cancelGeneration()}
+                onStop={() => c?.engine.stop()}
+                onSeek={(i) => c?.engine.seek(i)}
                 onSend={(t) => {
                   void c?.engine.unlock();
                   c?.ask(t);
@@ -213,26 +251,38 @@ export default function TutorApp({ initialLesson, resume, debug }: { initialLess
                   void c?.engine.unlock();
                   c?.askNew(t);
                 }}
-                canNew={hasLesson}
                 onPttDown={() => {
                   void c?.engine.unlock();
                   c?.pttDown();
                 }}
                 onPttUp={() => c?.pttUp()}
               />
-            </div>
-          </div>
-          <div className="flex gap-4 px-1 text-[11px] text-[var(--muted)]">
-            <span><kbd>Space</kbd> hold to talk</span>
-            <span><kbd>K</kbd> play/pause</span>
-            <span><kbd>J</kbd>/<kbd>L</kbd> step</span>
-            <span><kbd>+</kbd>/<kbd>−</kbd> speed</span>
-            <span><kbd>C</kbd> captions</span>
+            )}
+            <AnimatePresence>
+              {needsStart && c && (
+                <motion.div key="start" className="absolute inset-0 z-10 flex items-center justify-center bg-black/55 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                  <StartChoice
+                    language={settings.language}
+                    onLanguage={(code) => c.setLanguage(code)}
+                    onQuick={() => void c.engine.unlock()}
+                    onContinue={(id) => {
+                      void c.engine.unlock();
+                      void c.openClass(id);
+                    }}
+                    course={s.course}
+                    classId={s.classId}
+                    connected={s.connection === 'connected'}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </main>
         {panel && (
           <div className="hidden w-80 shrink-0 lg:block">
-            <SidePanel timeline={timeline} player={player} onSeek={(i) => c?.engine.seek(i)} onDemo={(id) => { void c?.engine.unlock(); c?.startDemo(id); }} />
+            <SidePanel
+              course={s.course ? <CoursePanel course={s.course} classId={s.classId} opening={s.openingClass} onOpen={(id) => { void c?.engine.unlock(); void c?.openClass(s.course!.id, id); }} onOpenSection={(id) => { void c?.engine.unlock(); void c?.openSection(s.course!.id, id); }} /> : undefined}
+              timeline={timeline} player={player} onSeek={(i) => c?.engine.seek(i)} onDemo={(id) => { void c?.engine.unlock(); c?.startDemo(id); }} />
           </div>
         )}
       </div>

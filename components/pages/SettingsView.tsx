@@ -292,6 +292,9 @@ export default function SettingsView() {
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={s.keepPlayingWhenHidden} onChange={(e) => void save({ keepPlayingWhenHidden: e.target.checked })} /> Keep playing in a background tab
           </label>
+          <label className="flex items-center gap-2 text-sm" title="Courses: while a class plays, the next class is written in the background so it starts instantly. Uses one extra generation ahead.">
+            <input type="checkbox" checked={s.prefetchNextClass} onChange={(e) => void save({ prefetchNextClass: e.target.checked })} /> Prepare the next course class in advance
+          </label>
         </div>
       </Card>
 

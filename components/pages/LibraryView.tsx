@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Play, RotateCcw, Trash2, RefreshCw } from 'lucide-react';
-import type { LessonSummary } from '@liveai/protocol';
+import { Play, RotateCcw, Trash2, RefreshCw, Plus, GraduationCap } from 'lucide-react';
+import type { CourseSummary, LessonSummary } from '@liveai/protocol';
+import { DEPTH_LABEL, hours, ProgressBar } from '../course/shared';
 import { api } from '@/lib/net/api';
 import { btnCls, Card, Shell } from './Shell';
 
@@ -25,14 +26,24 @@ export default function LibraryView() {
   const [lessons, setLessons] = useState<LessonSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
+  const [tab, setTab] = useState<'courses' | 'quick'>('quick');
+  const [courses, setCourses] = useState<CourseSummary[] | null>(null);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the tab from the URL once
+    if (new URLSearchParams(window.location.search).get('tab') === 'courses') setTab('courses');
+  }, []);
 
   const load = useCallback(async () => {
     try {
-      setLessons(await api.lessons());
+      const [ls, cs] = await Promise.all([api.lessons(), api.courses()]);
+      setLessons(ls);
+      setCourses(cs);
       setError(null);
     } catch (e) {
       setError((e as Error).message || 'The tutor API is not reachable.');
       setLessons([]);
+      setCourses([]);
     }
   }, []);
 
@@ -61,13 +72,72 @@ export default function LibraryView() {
           <p className="text-sm text-amber-300">{error}</p>
         </Card>
       )}
-      {lessons === null && <p className="text-[var(--muted)]">Loading…</p>}
-      {lessons?.length === 0 && !error && (
+      <div className="mb-5 flex items-center gap-1 border-b border-[var(--line)]">
+        {(['courses', 'quick'] as const).map((t) => (
+          <button key={t} onClick={() => setTab(t)} className={`-mb-px border-b-2 px-4 py-2 text-sm ${tab === t ? 'border-[var(--accent)] text-[var(--text)]' : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}`}>
+            {t === 'courses' ? `Courses${courses ? ` (${courses.length})` : ''}` : `Quick classes${lessons ? ` (${lessons.length})` : ''}`}
+          </button>
+        ))}
+        {tab === 'courses' && (
+          <Link href="/courses/new" className={`${btnCls} mb-1 ml-auto`}>
+            <Plus size={14} /> New course
+          </Link>
+        )}
+      </div>
+      {tab === 'courses' && (
+        <>
+          {courses?.length === 0 && !error && (
+            <p className="text-[var(--muted)]">
+              No courses yet. <Link className="text-[var(--accent)] underline" href="/courses/new">Plan your first course</Link>: pick a topic and how deep to go.
+            </p>
+          )}
+          <ul className="space-y-3">
+            {courses?.map((c) => (
+              <li key={c.id} className="rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-4">
+                <div className="flex flex-wrap items-start gap-3">
+                  <GraduationCap size={20} className="mt-1 text-[var(--accent)]" />
+                  <div className="min-w-0 flex-1">
+                    <Link href={`/courses/${c.id}`} className="truncate text-lg font-semibold hover:text-[var(--accent)]">
+                      {c.title}
+                    </Link>
+                    <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
+                      <span>{DEPTH_LABEL[c.depth].label}</span>
+                      <span>· {c.language.startsWith('hi') ? 'हिन्दी' : 'English'}</span>
+                      <span>
+                        · {c.classCount} classes, {hours(c.totalMinutes)}
+                      </span>
+                      {c.status !== 'ready' && <span className="rounded-full border border-amber-700/60 px-2 py-0.5 text-amber-300">{c.status}</span>}
+                    </p>
+                    <div className="mt-2 flex items-center gap-2">
+                      <ProgressBar course={c} className="max-w-xs flex-1" />
+                      <span className="text-xs text-[var(--muted)]">
+                        {c.completedCount}/{c.classCount}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {c.classCount > 0 && (
+                      <Link className={btnCls} href={`/?course=${encodeURIComponent(c.id)}${c.lastClassId ? `&class=${encodeURIComponent(c.lastClassId)}` : ''}`}>
+                        <Play size={14} /> {c.completedCount ? 'Continue' : 'Start'}
+                      </Link>
+                    )}
+                    <Link className={btnCls} href={`/courses/${c.id}`}>
+                      Overview
+                    </Link>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {tab === 'quick' && lessons === null && <p className="text-[var(--muted)]">Loading…</p>}
+      {tab === 'quick' && lessons?.length === 0 && !error && (
         <p className="text-[var(--muted)]">
           No lessons yet. <Link className="text-[var(--accent)] underline" href="/">Ask the teacher something</Link> and it will show up here.
         </p>
       )}
-      <ul className="space-y-3">
+      {tab === 'quick' && <ul className="space-y-3">
         {lessons?.map((l) => {
           const st = STATUS[l.status];
           const canResume = !!l.lastPosition?.step;
@@ -115,7 +185,7 @@ export default function LibraryView() {
             </li>
           );
         })}
-      </ul>
+      </ul>}
     </Shell>
   );
 }

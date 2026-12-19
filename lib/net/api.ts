@@ -1,4 +1,4 @@
-import type { LessonEvent, LessonSummary, ProviderHealth, Settings, SettingsPatch } from '@liveai/protocol';
+import type { ClassPatch, CourseClassInfo, CourseDetail, CourseSummary, FocusSuggestions, LessonEvent, LessonSummary, ProviderHealth, Settings, SettingsPatch } from '@liveai/protocol';
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://127.0.0.1:4000';
 
@@ -54,6 +54,15 @@ export const api = {
   deleteLesson: (id: string) => req<{ ok: true }>(`/lessons/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   savePosition: (id: string, position: { scene?: string; step?: string; chunk?: number }) =>
     req<{ ok: true }>(`/lessons/${encodeURIComponent(id)}/position`, { method: 'PUT', body: JSON.stringify(position) }),
+  courses: () => req<CourseSummary[]>('/courses'),
+  course: (id: string) => req<CourseDetail>(`/courses/${encodeURIComponent(id)}`),
+  deleteCourse: (id: string) => req<{ ok: true }>(`/courses/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  suggestFocus: (topic: string, language: string) => req<FocusSuggestions>('/courses/suggest', { method: 'POST', body: JSON.stringify({ topic, language }) }),
+  patchClass: (id: string, cid: string, patch: ClassPatch) =>
+    req<CourseDetail>(`/courses/${encodeURIComponent(id)}/classes/${encodeURIComponent(cid)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  completeClass: (id: string, cid: string) =>
+    req<{ course: CourseDetail; next: CourseClassInfo | null }>(`/courses/${encodeURIComponent(id)}/classes/${encodeURIComponent(cid)}/complete`, { method: 'POST' }),
+  resetClass: (id: string, cid: string) => req<CourseDetail>(`/courses/${encodeURIComponent(id)}/classes/${encodeURIComponent(cid)}/reset`, { method: 'POST' }),
   settings: () => req<Settings>('/settings'),
   saveSettings: (patch: SettingsPatch) => req<Settings>('/settings', { method: 'PUT', body: JSON.stringify(patch) }),
   providersHealth: () => req<ProviderHealth[]>('/providers/health'),

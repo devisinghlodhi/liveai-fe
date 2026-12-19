@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { stripCues, type Timeline } from '@liveai/protocol';
 import { fixtures, fixtureIds, type FixtureId } from '@liveai/fixtures';
 import type { EngineSnapshot } from '@/lib/player/engine';
@@ -8,12 +8,13 @@ import type { BoardState } from '@/lib/board';
 import { useTutor, type Metrics } from '@/lib/store';
 
 /** Collapsible side panel: outline and transcript. */
-export function SidePanel({ timeline, player, onSeek, onDemo }: { timeline: Timeline; player: EngineSnapshot; onSeek: (i: number) => void; onDemo: (id: FixtureId) => void }) {
-  const [tab, setTab] = useState<'outline' | 'transcript' | 'demos'>('outline');
+export function SidePanel({ timeline, player, onSeek, onDemo, course }: { timeline: Timeline; player: EngineSnapshot; onSeek: (i: number) => void; onDemo: (id: FixtureId) => void; course?: ReactNode }) {
+  const [picked, setTab] = useState<'course' | 'outline' | 'transcript' | 'demos' | null>(null);
+  const tab = picked ?? (course ? 'course' : 'outline');
   const current = player.track === 'main' ? player.pos.index : (player.mainPos?.index ?? 0);
   const firstOfScene = new Map<string, number>();
   timeline.items.forEach((it, i) => it.kind === 'step' && it.scene && !firstOfScene.has(it.scene.id) && firstOfScene.set(it.scene.id, i));
-  const tabBtn = (t: typeof tab, label: string) => (
+  const tabBtn = (t: NonNullable<typeof picked>, label: string) => (
     <button onClick={() => setTab(t)} className={`rounded-md px-3 py-1.5 text-sm ${tab === t ? 'bg-[var(--panel-2)] text-[var(--text)]' : 'text-[var(--muted)] hover:text-[var(--text)]'}`}>
       {label}
     </button>
@@ -21,11 +22,13 @@ export function SidePanel({ timeline, player, onSeek, onDemo }: { timeline: Time
   return (
     <aside className="flex h-full min-h-0 flex-col rounded-2xl border border-[var(--line)] bg-[var(--panel)]">
       <div className="flex gap-1 border-b border-[var(--line)] p-2">
+        {course && tabBtn('course', 'Course')}
         {tabBtn('outline', 'Outline')}
         {tabBtn('transcript', 'Transcript')}
         {tabBtn('demos', 'Demo lessons')}
       </div>
       <div className="scroll-thin min-h-0 flex-1 overflow-y-auto p-3 text-sm">
+        {tab === 'course' && course}
         {tab === 'outline' &&
           (timeline.start ? (
             <div className="flex flex-col gap-3">

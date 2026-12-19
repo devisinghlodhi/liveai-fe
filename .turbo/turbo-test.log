@@ -5,8 +5,8 @@ Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
 
 [1m[30m[46m RUN [49m[39m[22m [36mv4.1.12 [39m[90m/run/media/xyz/Work/projects/liveai/liveai-fe[39m
 
- [32m✓[39m tests/machine.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 9[2mms[22m[39m
- [32m✓[39m tests/board.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 55[2mms[22m[39m
+ [32m✓[39m tests/machine.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m tests/board.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 54[2mms[22m[39m
 [90mstderr[2m | tests/components.test.tsx[2m > [22m[2mcomponents render their fixtures[2m > [22m[2ma rendering exception falls back to a note with the narration
 [22m[39mError: boom
     at Boom [90m(/run/media/xyz/Work/projects/liveai/liveai-fe/[39mtests/components.test.tsx:33:13[90m)[39m
@@ -39,10 +39,10 @@ React will try to recreate this component tree from scratch using the error boun
     at renderRootSync (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:18985:11)
     at performWorkOnRoot (/run/media/xyz/Work/projects/liveai/node_modules/[4m.pnpm[24m/react-dom@19.3.1_react@19.3.1/node_modules/[4mreact-dom[24m/cjs/react-dom-client.development.js:18094:35)
 
- [32m✓[39m tests/components.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[33m 370[2mms[22m[39m
+ [32m✓[39m tests/components.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[33m 605[2mms[22m[39m
 
 [2m Test Files [22m [1m[32m3 passed[39m[22m[90m (3)[39m
 [2m      Tests [22m [1m[32m29 passed[39m[22m[90m (29)[39m
-[2m   Start at [22m 23:34:39
-[2m   Duration [22m 1.96s[2m (transform 324ms, setup 45ms, import 876ms, tests 434ms, environment 1.77s)[22m
+[2m   Start at [22m 12:08:11
+[2m   Duration [22m 2.75s[2m (transform 379ms, setup 76ms, import 970ms, tests 670ms, environment 2.41s)[22m
 

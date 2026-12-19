@@ -365,7 +365,7 @@ function AsidePanel({ reason, children }: { reason: string; children: ReactNode 
 function BufferingShimmer() {
   const { words } = useStage();
   return (
-    <div className="pointer-events-none absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full bg-black/45 px-6 py-3 text-[22px] text-white/90 backdrop-blur">
+    <div className="pointer-events-none absolute bottom-[190px] left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full bg-black/45 px-6 py-3 text-[22px] text-white/90 backdrop-blur">
       <span className="flex gap-1.5">
         {[0, 1, 2].map((i) => (
           <motion.span key={i} className="h-2.5 w-2.5 rounded-full bg-[var(--hl)]" animate={{ y: [0, -6, 0] }} transition={{ duration: 0.8, repeat: Infinity, delay: i * 0.15 }} />

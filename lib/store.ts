@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   buildTimeline,
   DEFAULT_SETTINGS,
+  type CourseDetail,
   type GenStatus,
   type LessonEvent,
   type ServerError,
@@ -50,6 +51,13 @@ export interface TutorState {
   notices: Notice[];
   metrics: Metrics;
   libraryVersion: number;
+  /** The course being taken, and which class is on the board (null for quick classes). */
+  course: CourseDetail | null;
+  classId: string | null;
+  /** The lesson generated for that class: the course bar shows only while it is on the board. */
+  classLessonId: string | null;
+  /** Set while a class is being opened (generated or loaded). */
+  openingClass: string | null;
 }
 
 export const emptyTimeline = (): Timeline => buildTimeline([]);
@@ -88,6 +96,10 @@ export const useTutor = create<TutorState>(() => ({
   notices: [],
   metrics: {},
   libraryVersion: 0,
+  course: null,
+  classId: null,
+  classLessonId: null,
+  openingClass: null,
 }));
 
 let noticeId = 0;

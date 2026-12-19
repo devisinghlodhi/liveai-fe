@@ -1,0 +1,480 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { ArrowLeft, ArrowRight, Check, Loader2, Pencil, Play, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
+import type { Socket } from 'socket.io-client';
+import {
+  CLASS_LENGTHS,
+  COURSE_DEPTHS,
+  COURSE_WS,
+  DEFAULT_SETTINGS,
+  courseSize,
+  sectionClassCount,
+  LEVELS,
+  type ClassEvent,
+  type ClassLength,
+  type CourseDepth,
+  type CourseDetail,
+  type CourseEventMessage,
+  type CourseStartEvent,
+  type CourseStatusMessage,
+  type FocusSuggestions,
+  type Level,
+  type SectionEvent,
+} from '@liveai/protocol';
+import { api } from '@/lib/net/api';
+import { connectTutor } from '@/lib/net/tutorSocket';
+import { LanguageSwitch } from '../ui/LanguageSwitch';
+import { btnCls, inputCls, Shell } from '../pages/Shell';
+import { DEPTH_LABEL, hours, LENGTH_LABEL, LEVEL_LABEL } from './shared';
+
+type Step = 'topic' | 'shape' | 'plan';
+
+interface LivePlan {
+  start: CourseStartEvent | null;
+  sections: SectionEvent[];
+  classes: ClassEvent[];
+  /** The outline's status. */
+  status: CourseStatusMessage['state'] | 'idle';
+  error: CourseStatusMessage['error'] | null;
+  /** Per section: the status of writing its classes. */
+  sectionStatus: Record<string, CourseStatusMessage['state']>;
+}
+const emptyPlan = (): LivePlan => ({ start: null, sections: [], classes: [], status: 'idle', error: null, sectionStatus: {} });
+
+/** Course wizard: what to learn, how deep, then the plan streams in live and can be reviewed before starting. */
+export default function CourseWizard() {
+  const router = useRouter();
+  const [step, setStep] = useState<Step>('topic');
+  const [topic, setTopic] = useState('');
+  const [goal, setGoal] = useState('');
+  const [known, setKnown] = useState('');
+  const [language, setLanguage] = useState(DEFAULT_SETTINGS.language);
+  const [suggest, setSuggest] = useState<FocusSuggestions | null>(null);
+  const [suggesting, setSuggesting] = useState(false);
+  const [focus, setFocus] = useState<string[]>([]);
+  const [customFocus, setCustomFocus] = useState('');
+  const [level, setLevel] = useState<Level>('beginner');
+  const [depth, setDepth] = useState<CourseDepth>('essentials');
+  const [length, setLength] = useState<ClassLength>('standard');
+  const [practice, setPractice] = useState(true);
+  const [courseId, setCourseId] = useState<string | null>(null);
+  const [plan, setPlan] = useState<LivePlan>(emptyPlan);
+  const [detail, setDetail] = useState<CourseDetail | null>(null);
+  const [note, setNote] = useState('');
+  const [editing, setEditing] = useState<{ id: string; title: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const socket = useRef<Socket | null>(null);
+  const courseRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    api
+      .settings()
+      .then((s) => {
+        setLanguage(s.language);
+        setLevel(s.level);
+      })
+      .catch(() => {});
+    return () => {
+      socket.current?.disconnect();
+    };
+  }, []);
+
+  const loadDetail = useCallback(async (id: string) => {
+    try {
+      setDetail(await api.course(id));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
+
+  const ensureSocket = async () => {
+    if (socket.current?.connected) return socket.current;
+    const s = await connectTutor();
+    s.on(COURSE_WS.event, (m: CourseEventMessage) => {
+      if (m.courseId !== courseRef.current) return;
+      setPlan((p) => {
+        const e = m.event;
+        if (e.t === 'course_start') return { ...p, start: e };
+        if (e.t === 'section') return { ...p, sections: [...p.sections, e] };
+        if (e.t === 'class') return { ...p, classes: [...p.classes, e] };
+        return p;
+      });
+    });
+    s.on(COURSE_WS.status, (m: CourseStatusMessage) => {
+      if (m.courseId !== courseRef.current) return;
+      if (m.sectionId) setPlan((p) => ({ ...p, sectionStatus: { ...p.sectionStatus, [m.sectionId!]: m.state }, ...(m.error ? { error: m.error } : {}) }));
+      else setPlan((p) => ({ ...p, status: m.state, error: m.error ?? null }));
+      if (m.state === 'done' || m.state === 'error' || m.state === 'cancelled') void loadDetail(m.courseId);
+    });
+    socket.current = s;
+    return s;
+  };
+
+  const goShape = async () => {
+    if (topic.trim().length < 2) return;
+    setStep('shape');
+    setSuggesting(true);
+    setSuggest(null);
+    try {
+      const r = await api.suggestFocus(topic.trim(), language);
+      setSuggest(r);
+      if (r.recommendedLevel) setLevel(r.recommendedLevel);
+    } catch {
+      setSuggest({ suggestions: [] });
+    } finally {
+      setSuggesting(false);
+    }
+  };
+
+  const startPlan = async (mode: 'create' | 'regenerate' | 'continue') => {
+    setError(null);
+    setDetail(null);
+    setEditing(null);
+    if (mode !== 'continue') setPlan({ ...emptyPlan(), status: 'thinking' });
+    else setPlan((p) => ({ ...p, status: 'thinking', error: null }));
+    setStep('plan');
+    try {
+      const s = await ensureSocket();
+      if (mode === 'create') {
+        const request = { topic: topic.trim(), goal: goal.trim() || undefined, knownAlready: known.trim() || undefined, focus, level, depth, classLength: length, practice, language };
+        const r = await s.timeout(15000).emitWithAck(COURSE_WS.create, { request });
+        if (!r.ok) throw new Error(r.message);
+        courseRef.current = r.courseId;
+        setCourseId(r.courseId);
+      } else {
+        const ack = await s.timeout(15000).emitWithAck(mode === 'regenerate' ? COURSE_WS.regenerate : COURSE_WS.continuePlan, { courseId: courseRef.current, note: note.trim() || undefined });
+        if (!ack.ok) throw new Error(ack.message);
+        setNote('');
+      }
+    } catch (e) {
+      setPlan((p) => ({ ...p, status: 'error' }));
+      setError((e as Error).message);
+    }
+  };
+
+  const cancelPlan = () => socket.current?.emit(COURSE_WS.cancel, { courseId: courseRef.current });
+
+  const prepareAll = async () => {
+    const s = await ensureSocket();
+    const r = await s.timeout(15000).emitWithAck(COURSE_WS.prepareAll, { courseId: courseRef.current }).catch(() => null);
+    if (r?.ok && courseRef.current) void loadDetail(courseRef.current);
+  };
+
+  const patch = async (classId: string, body: { title?: string; removed?: boolean }) => {
+    if (!courseId) return;
+    try {
+      setDetail(await api.patchClass(courseId, classId, body));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setEditing(null);
+  };
+
+  const est = courseSize(depth, length);
+  const busy = (st?: string) => st === 'thinking' || st === 'streaming';
+  const planning = busy(plan.status) || Object.values(plan.sectionStatus).some(busy);
+  // while streaming, show the live events; once done, the saved course (with edits)
+  const sections = detail
+    ? detail.sections.map((x) => ({ ...x, state: busy(plan.sectionStatus[x.id]) ? ('planning' as const) : x.state }))
+    : plan.sections.map((x) => ({ ...x, state: busy(plan.sectionStatus[x.id]) ? ('planning' as const) : plan.sectionStatus[x.id] === 'done' ? ('ready' as const) : ('planned' as const) }));
+  // the saved course (with edits), plus classes still streaming in for a section being written
+  const saved = detail ? detail.classes.map((c) => ({ id: c.id, section: c.sectionId, title: c.title, objectives: c.objectives, kind: c.kind, minutes: c.minutes })) : [];
+  const classes = detail ? [...saved, ...plan.classes.filter((c) => !saved.some((x) => x.id === c.id) && busy(plan.sectionStatus[c.section]))] : plan.classes;
+  const totalMinutes = sections.reduce((a, x) => a + x.minutes, 0);
+  const unplanned = sections.filter((x) => x.state === 'planned' || x.state === 'failed').length;
+  const refused = plan.start?.refused || detail?.status === 'refused';
+
+  const pill = (active: boolean) => `rounded-xl border px-3 py-2 text-sm transition ${active ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--text)]' : 'border-[var(--line)] text-[var(--muted)] hover:border-[var(--accent)]/60 hover:text-[var(--text)]'}`;
+
+  return (
+    <Shell title="New course">
+      <ol className="mb-8 flex items-center gap-2 text-sm">
+        {(['topic', 'shape', 'plan'] as Step[]).map((st, i) => {
+          const idx = ['topic', 'shape', 'plan'].indexOf(step);
+          return (
+            <li key={st} className="flex items-center gap-2">
+              <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs ${i < idx ? 'bg-emerald-500 text-black' : i === idx ? 'bg-[var(--accent)] text-black' : 'bg-[var(--panel-2)] text-[var(--muted)]'}`}>{i < idx ? <Check size={13} /> : i + 1}</span>
+              <span className={i === idx ? 'text-[var(--text)]' : 'text-[var(--muted)]'}>{['What to learn', 'Shape of the course', 'Your plan'][i]}</span>
+              {i < 2 && <span className="mx-1 h-px w-8 bg-[var(--line)]" />}
+            </li>
+          );
+        })}
+      </ol>
+
+      {error && <div className="mb-4 rounded-xl border border-red-800/60 bg-red-950/40 px-4 py-2 text-sm text-red-200">{error}</div>}
+
+      {step === 'topic' && (
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-5">
+          <label className="flex flex-col gap-2">
+            <span className="font-chalk text-4xl">What do you want to learn?</span>
+            <input autoFocus className={`${inputCls} py-3 text-lg`} placeholder="e.g. Python, Machine learning, System design, Spoken English…" value={topic} maxLength={200} onChange={(e) => setTopic(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void goShape()} />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium">Your goal <span className="text-[var(--muted)]">(optional)</span></span>
+            <input className={inputCls} placeholder="e.g. automate small tasks at work, crack backend interviews" value={goal} maxLength={500} onChange={(e) => setGoal(e.target.value)} />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium">I already know <span className="text-[var(--muted)]">(optional: those parts are skipped or kept short)</span></span>
+            <input className={inputCls} placeholder="e.g. variables and loops" value={known} maxLength={500} onChange={(e) => setKnown(e.target.value)} />
+          </label>
+          <div className="flex items-center gap-3">
+            <span className="text-sm text-[var(--muted)]">Teach me in</span>
+            <LanguageSwitch value={language} onChange={setLanguage} />
+            <button disabled={topic.trim().length < 2} onClick={() => void goShape()} className="ml-auto inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 font-semibold text-black disabled:opacity-40">
+              Next <ArrowRight size={16} />
+            </button>
+          </div>
+        </motion.div>
+      )}
+
+      {step === 'shape' && (
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-7">
+          <section>
+            <h2 className="mb-1 flex items-center gap-2 text-base font-semibold">
+              <Sparkles size={16} className="text-[var(--accent)]" /> Focus on <span className="font-normal text-[var(--muted)]">(optional: pick any)</span>
+            </h2>
+            {suggesting && (
+              <p className="flex items-center gap-2 text-sm text-[var(--muted)]">
+                <Loader2 size={14} className="animate-spin" /> Looking at “{topic}”…
+              </p>
+            )}
+            {suggest?.clarify && <p className="mb-2 rounded-lg bg-amber-950/40 px-3 py-2 text-sm text-amber-200">{suggest.clarify}</p>}
+            <div className="mt-2 flex flex-wrap gap-2">
+              {[...(suggest?.suggestions ?? []).map((s) => s.label), ...focus.filter((f) => !suggest?.suggestions.some((s) => s.label === f))].map((label) => {
+                const on = focus.includes(label);
+                const why = suggest?.suggestions.find((s) => s.label === label)?.why;
+                return (
+                  <button key={label} title={why} onClick={() => setFocus((f) => (on ? f.filter((x) => x !== label) : f.length < 6 ? [...f, label] : f))} className={pill(on)}>
+                    {on && <Check size={13} className="mr-1 inline" />}
+                    {label}
+                  </button>
+                );
+              })}
+              <input
+                className={`${inputCls} w-48`}
+                placeholder="+ add your own"
+                value={customFocus}
+                maxLength={60}
+                onChange={(e) => setCustomFocus(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && customFocus.trim() && focus.length < 6) {
+                    setFocus((f) => [...new Set([...f, customFocus.trim()])]);
+                    setCustomFocus('');
+                  }
+                }}
+              />
+            </div>
+          </section>
+
+          <section>
+            <h2 className="mb-2 text-base font-semibold">Where do you start?</h2>
+            <div className="flex flex-wrap gap-2">
+              {LEVELS.map((l) => (
+                <button key={l} onClick={() => setLevel(l)} className={pill(level === l)}>
+                  {LEVEL_LABEL[l]}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="flex flex-wrap items-start gap-8">
+            <div>
+              <h2 className="mb-1 text-base font-semibold">How long should each class be?</h2>
+              <p className="mb-2 text-xs text-[var(--muted)]">Shorter classes don&apos;t mean less to learn, just more, smaller classes.</p>
+              <div className="flex gap-2">
+                {CLASS_LENGTHS.map((l) => (
+                  <button key={l} onClick={() => setLength(l)} className={pill(length === l)} title={LENGTH_LABEL[l].blurb}>
+                    {LENGTH_LABEL[l].label} <span className="text-xs opacity-70">{LENGTH_LABEL[l].blurb.replace(' classes', '')}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="mt-9 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={practice} onChange={(e) => setPractice(e.target.checked)} /> Practice: quick checks and a review class after each section
+            </label>
+          </section>
+
+          <section>
+            <h2 className="mb-2 text-base font-semibold">How deep should it go?</h2>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {COURSE_DEPTHS.map((d) => {
+                const e = courseSize(d, length);
+                return (
+                  <button key={d} onClick={() => setDepth(d)} className={`rounded-2xl border p-4 text-left transition ${depth === d ? 'border-[var(--accent)] bg-[var(--accent)]/10' : 'border-[var(--line)] hover:border-[var(--accent)]/60'}`}>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-lg font-semibold">{DEPTH_LABEL[d].label}</span>
+                      <span className="ml-auto text-lg font-semibold text-[var(--accent)]">~{hours(e.minutes)}</span>
+                    </div>
+                    <div className="text-sm text-[var(--muted)]">{DEPTH_LABEL[d].blurb}</div>
+                    <div className="mt-3 text-xs text-[var(--muted)]">
+                      ~{e.sections} sections · ~{e.classes} {LENGTH_LABEL[length].label.toLowerCase()} classes
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <div className="flex items-center gap-3 border-t border-[var(--line)] pt-5">
+            <button onClick={() => setStep('topic')} className={btnCls}>
+              <ArrowLeft size={14} /> Back
+            </button>
+            <span className="text-sm text-[var(--muted)]">
+              About {hours(est.minutes)} in total: ~{est.classes} classes of {LENGTH_LABEL[length].blurb.replace(' classes', '').replace('~', '')}
+            </span>
+            <button onClick={() => void startPlan('create')} className="ml-auto inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 font-semibold text-black">
+              <Sparkles size={16} /> Create my plan
+            </button>
+          </div>
+        </motion.div>
+      )}
+
+      {step === 'plan' && (
+        <div className="flex flex-col gap-5">
+          <div className="rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5">
+            <div className="flex items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <h2 className="font-chalk text-4xl leading-tight">{plan.start?.title ?? detail?.title ?? topic}</h2>
+                {(plan.start?.description || detail?.description) && <p className="mt-1 text-sm text-[var(--muted)]">{detail?.description || plan.start?.description}</p>}
+                <p className="mt-2 flex flex-wrap gap-2 text-xs text-[var(--muted)]">
+                  <span>{DEPTH_LABEL[depth].label}</span>·<span>{LEVEL_LABEL[level]}</span>·<span>{LENGTH_LABEL[length].blurb}</span>
+                  {sections.length > 0 && (
+                    <>
+                      ·<span>
+                        {sections.length} sections · {hours(totalMinutes)} planned (target {hours(est.minutes)})
+                      </span>
+                    </>
+                  )}
+                </p>
+                {(detail?.skipped.length ?? plan.start?.skipped.length ?? 0) > 0 && <p className="mt-2 text-xs text-[var(--muted)]">Skipped because you know them: {(detail?.skipped ?? plan.start?.skipped ?? []).join(', ')}</p>}
+              </div>
+              {planning && (
+                <span className="flex items-center gap-2 rounded-full bg-[var(--panel-2)] px-3 py-1 text-sm text-[var(--muted)]">
+                  <Loader2 size={14} className="animate-spin" /> {busy(plan.status) ? (plan.status === 'thinking' ? 'Thinking about your course…' : 'Writing the sections…') : 'Writing classes…'}
+                  <button onClick={cancelPlan} className="ml-1 hover:text-[var(--text)]" aria-label="Stop">
+                    <X size={14} />
+                  </button>
+                </span>
+              )}
+            </div>
+          </div>
+
+          {refused && <div className="rounded-xl border border-amber-700/50 bg-amber-950/40 px-4 py-3 text-sm text-amber-200">{plan.start?.reason ?? detail?.reason ?? 'This topic cannot be planned.'}</div>}
+
+          {plan.status === 'error' && (
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-red-800/60 bg-red-950/40 px-4 py-3 text-sm text-red-200">
+              <span className="flex-1">{plan.error?.message ?? 'The plan could not be finished.'}</span>
+              {plan.error?.action === 'switch_provider' && (
+                <Link className={btnCls} href="/settings">
+                  Switch provider
+                </Link>
+              )}
+              {classes.length > 0 && courseId ? (
+                <button className={btnCls} onClick={() => void startPlan('continue')}>
+                  Continue planning
+                </button>
+              ) : (
+                courseId && (
+                  <button className={btnCls} onClick={() => void startPlan('regenerate')}>
+                    Try again
+                  </button>
+                )
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-col gap-4">
+            {sections.map((sec, si) => {
+              const list = classes.filter((c) => c.section === sec.id);
+              return (
+                <motion.section key={sec.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-4">
+                  <h3 className="flex items-baseline gap-2 text-lg font-semibold">
+                    <span className="text-[var(--accent)]">{si + 1}.</span> {sec.title}
+                    <span className="ml-auto text-xs font-normal text-[var(--muted)]">
+                      {hours(sec.minutes)} · ~{sectionClassCount(sec.minutes, length, practice).total} classes
+                    </span>
+                  </h3>
+                  {sec.summary && <p className="mb-2 text-sm text-[var(--muted)]">{sec.summary}</p>}
+                  {list.length === 0 && (
+                    <div className="mt-2 rounded-lg bg-[var(--panel-2)] px-3 py-2 text-xs text-[var(--muted)]">
+                      {sec.state === 'planning' ? (
+                        <span className="flex items-center gap-2">
+                          <Loader2 size={12} className="animate-spin" /> Writing this section&apos;s classes…
+                        </span>
+                      ) : (
+                        <>
+                          {sec.state === 'failed' ? 'Writing this section failed; it will be tried again when you reach it. ' : 'Classes are written when you reach this section. '}
+                          {sec.topics.length > 0 && <span>Covers: {sec.topics.join(' · ')}</span>}
+                        </>
+                      )}
+                    </div>
+                  )}
+                  <ul className="flex flex-col">
+                    {list.map((c) => (
+                      <motion.li key={c.id} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} className="group flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-[var(--panel-2)]">
+                        <span className={`mt-0.5 rounded-md px-1.5 py-0.5 text-[10px] uppercase tracking-wide ${c.kind === 'review' ? 'bg-sky-900/50 text-sky-200' : c.kind === 'project' ? 'bg-emerald-900/50 text-emerald-200' : 'bg-[var(--panel-2)] text-[var(--muted)]'}`}>
+                          {c.kind === 'lesson' ? `${classes.indexOf(c) + 1}` : c.kind}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          {editing?.id === c.id ? (
+                            <input
+                              autoFocus
+                              className={inputCls}
+                              value={editing.title}
+                              maxLength={120}
+                              onChange={(e) => setEditing({ id: c.id, title: e.target.value })}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && editing.title.trim()) void patch(c.id, { title: editing.title.trim() });
+                                if (e.key === 'Escape') setEditing(null);
+                              }}
+                              onBlur={() => setEditing(null)}
+                            />
+                          ) : (
+                            <div className="font-medium">{c.title}</div>
+                          )}
+                          {c.objectives.length > 0 && <div className="text-xs text-[var(--muted)]">{c.objectives.join(' · ')}</div>}
+                        </div>
+                        <span className="text-xs text-[var(--muted)]">{c.minutes} min</span>
+                        {detail && (
+                          <span className="flex gap-1 opacity-0 transition group-hover:opacity-100">
+                            <button className="rounded p-1 text-[var(--muted)] hover:text-[var(--text)]" aria-label={`Rename ${c.title}`} onClick={() => setEditing({ id: c.id, title: c.title })}>
+                              <Pencil size={13} />
+                            </button>
+                            <button className="rounded p-1 text-[var(--muted)] hover:text-red-300" aria-label={`Remove ${c.title}`} onClick={() => void patch(c.id, { removed: true })}>
+                              <Trash2 size={13} />
+                            </button>
+                          </span>
+                        )}
+                      </motion.li>
+                    ))}
+                  </ul>
+                </motion.section>
+              );
+            })}
+          </div>
+
+          {detail && !refused && detail.classes.length > 0 && !busy(plan.status) && (
+            <div className="sticky bottom-4 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--panel)]/95 p-4 shadow-2xl backdrop-blur">
+              <input className={`${inputCls} min-w-[16rem] flex-1`} placeholder="Not quite right? e.g. more practical, less theory, add testing" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
+              <button className={btnCls} onClick={() => void startPlan('regenerate')}>
+                <RefreshCw size={14} /> Regenerate plan
+              </button>
+              {unplanned > 0 && (
+                <button className={btnCls} onClick={() => void prepareAll()} title="Write every section's classes now instead of as you go">
+                  Prepare all sections now
+                </button>
+              )}
+              <button onClick={() => router.push(`/?course=${encodeURIComponent(detail.id)}&class=${encodeURIComponent(detail.classes[0].id)}`)} className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 font-semibold text-black">
+                <Play size={16} /> Start course
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </Shell>
+  );
+}

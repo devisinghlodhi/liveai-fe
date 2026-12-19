@@ -3,12 +3,16 @@
 import { io, type Socket } from 'socket.io-client';
 import {
   buildTimeline,
+  COURSE_WS,
   dedupeBySeq,
+  resumeClass,
   DEFAULT_SETTINGS,
   matchControlCommand,
   settingsSchema,
   StreamProcessor,
   WS,
+  type ClassOpenResult,
+  type CourseStatusMessage,
   type ControlCommand,
   type GenStatus,
   type LessonEvent,
@@ -47,6 +51,11 @@ export class TutorController {
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private disposers: (() => void)[] = [];
   private wasPlayingBeforeDevice = false;
+  private joined = false;
+  private joinWaiters: (() => void)[] = [];
+  /** Per class lesson: prefetch asked / completion reported, so each happens once. */
+  private prefetched = new Set<string>();
+  private completed = new Set<string>();
 
   constructor() {
     this.tts = new TtsQueue({
@@ -64,6 +73,7 @@ export class TutorController {
       speed: () => get().settings.speed,
       onChange: (player) => {
         set({ player });
+        this.courseTick(player);
         const m = get().metrics;
         if (player.status === 'playing' && m.askAt && !m.firstAudioMs) set({ metrics: { ...m, firstAudioMs: Date.now() - m.askAt } });
       },
@@ -172,7 +182,10 @@ export class TutorController {
         socket.auth = { token: await getToken(true) };
       }
     });
+    socket.on('disconnect', () => (this.joined = false));
     socket.on(WS.joined, (j: { sessionId: string; lessonId: string | null; generating: boolean }) => {
+      this.joined = true;
+      this.joinWaiters.splice(0).forEach((r) => r());
       localStorage.setItem(SESSION_KEY, j.sessionId);
       if (j.generating && j.lessonId && j.lessonId === get().lessonId) set({ generating: true });
     });
@@ -182,6 +195,7 @@ export class TutorController {
       socket.disconnect();
     });
     socket.on(WS.event, (e: LessonEvent) => this.onEvent(e));
+    socket.on(COURSE_WS.status, (m: CourseStatusMessage) => this.onCourseStatus(m));
     socket.on(WS.status, (st: GenStatus) => this.onStatus(st));
     socket.on(WS.error, (err: ServerError) => this.onServerError(err));
   }
@@ -321,6 +335,7 @@ export class TutorController {
 
   /** Start a fresh lesson on a new topic (ignores the current lesson). */
   askNew(text: string) {
+    this.leaveCourse();
     this.engine.stop();
     set({ lessonId: null, events: [], timeline: buildTimeline([]) });
     this.ask(text);
@@ -403,7 +418,8 @@ export class TutorController {
 
   /* ------------------------------------------------------------ lessons */
 
-  async openLesson(id: string, resume: boolean) {
+  async openLesson(id: string, resume: boolean, opts: { autoplay?: boolean; inCourse?: boolean } = {}) {
+    if (!opts.inCourse) this.leaveCourse();
     this.localRun?.cancel();
     try {
       const { lesson, events } = await api.lesson(id);
@@ -414,7 +430,7 @@ export class TutorController {
         const idx = tl.items.findIndex((i) => i.kind === 'step' && i.step.id === lesson.lastPosition!.step);
         if (idx >= 0) startAt = { index: idx, chunk: -1 };
       }
-      this.engine.load(tl, { generating: lesson.status === 'generating', startAt, autoplay: false });
+      this.engine.load(tl, { generating: lesson.status === 'generating', startAt, autoplay: !!opts.autoplay });
       if (this.socket?.connected) this.socket.emit(WS.join, { sessionId: localStorage.getItem(SESSION_KEY) ?? undefined, lessonId: id, lastSeq: tl.lastSeq });
       if (lesson.status === 'incomplete') {
         notify('This lesson was interrupted before it finished.', 'warn', { label: 'Continue generating', run: () => this.continueGenerating(id) }, 12000);
@@ -424,10 +440,161 @@ export class TutorController {
     }
   }
 
+  /* ------------------------------------------------------------ courses */
+
+  /** Resolves true once the socket has joined the session (courses need the API). */
+  private whenJoined(timeoutMs = 8000): Promise<boolean> {
+    if (this.joined && this.socket?.connected) return Promise.resolve(true);
+    if (get().connection === 'offline') return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const t = setTimeout(() => resolve(false), timeoutMs);
+      this.joinWaiters.push(() => {
+        clearTimeout(t);
+        resolve(true);
+      });
+    });
+  }
+
+  /** Play a course class: replayed if it was generated before, otherwise written now (or picked up from the prefetch). */
+  async openClass(courseId: string, classId?: string, opts: { regenerate?: boolean } = {}) {
+    let course;
+    try {
+      course = await api.course(courseId);
+    } catch (e) {
+      notify(`Could not open the course: ${(e as Error).message}`, 'error');
+      return;
+    }
+    const cls = classId ? course.classes.find((c) => c.id === classId) : (resumeClass(course) ?? course.classes[0]);
+    if (!cls) {
+      set({ course });
+      notify(course.status === 'planning' ? 'The plan is still being written.' : 'This course has no classes yet.', 'warn');
+      return;
+    }
+    this.localRun?.cancel();
+    this.engine.stop();
+    set({ course, classId: cls.id, classLessonId: null, openingClass: cls.id, error: null, source: 'socket' });
+    this.syncUrl(course.id, cls.id);
+    if (!(await this.whenJoined())) {
+      if (this.disposed) return; // a controller thrown away (e.g. a dev double mount) stays quiet
+      set({ openingClass: null });
+      notify('Courses need the tutor API, which is not reachable.', 'error');
+      return;
+    }
+    let res: ClassOpenResult;
+    try {
+      res = await this.socket!.timeout(20000).emitWithAck(COURSE_WS.openClass, { courseId: course.id, classId: cls.id, regenerate: opts.regenerate });
+    } catch {
+      res = { ok: false, code: 'timeout', message: 'The tutor API did not answer.' };
+    }
+    if (get().classId !== cls.id) return; // another class was opened meanwhile
+    if (!res.ok) {
+      set({ openingClass: null });
+      notify(res.message, 'error', { label: 'Retry', run: () => void this.openClass(course.id, cls.id) });
+      return;
+    }
+    set({ classLessonId: res.lessonId });
+    // loads whatever is persisted and rejoins with lastSeq, so nothing streamed meanwhile is missed
+    await this.openLesson(res.lessonId, res.mode === 'cached', { autoplay: true, inCourse: true });
+    set({ openingClass: null });
+    void this.refreshCourse();
+  }
+
+  /** Section writing finished (or failed) for the course on screen: refresh it, and start a class that was waiting on it. */
+  private onCourseStatus(m: CourseStatusMessage) {
+    const c = get().course;
+    if (!c || c.id !== m.courseId || !m.sectionId) return;
+    if (m.state === 'thinking') {
+      set({ course: { ...c, sections: c.sections.map((x) => (x.id === m.sectionId ? { ...x, state: 'planning' as const } : x)) } });
+      return;
+    }
+    if (m.state === 'streaming') return;
+    void this.refreshCourse().then(() => {
+      const w = this.waitingSection;
+      if (w && w.sectionId === m.sectionId) {
+        this.waitingSection = null;
+        const first = get().course?.classes.find((x) => x.sectionId === m.sectionId);
+        if (first) void this.openClass(w.courseId, first.id);
+        else {
+          set({ openingClass: null });
+          notify(m.error?.message ?? 'Could not write the classes of this section.', 'error', { label: 'Try again', run: () => void this.openSection(w.courseId, w.sectionId) });
+        }
+      }
+    });
+  }
+
+  private waitingSection: { courseId: string; sectionId: string } | null = null;
+
+  /** Write a section's classes now (from the Course tab). */
+  async prepareSection(courseId: string, sectionId: string) {
+    if (!(await this.whenJoined())) return this.disposed ? undefined : notify('Courses need the tutor API, which is not reachable.', 'error');
+    const r = await this.socket!.timeout(15000).emitWithAck(COURSE_WS.section, { courseId, sectionId }).catch(() => null);
+    if (!r?.ok) notify(r?.message ?? 'The tutor API did not answer.', 'error');
+    void this.refreshCourse();
+  }
+
+  /** Start a section: open its first class, writing the section's classes first if needed. */
+  async openSection(courseId: string, sectionId: string) {
+    const course = get().course?.id === courseId ? get().course! : await api.course(courseId).catch(() => null);
+    if (!course) return;
+    const first = course.classes.find((x) => x.sectionId === sectionId);
+    if (first) return this.openClass(courseId, first.id);
+    this.waitingSection = { courseId, sectionId };
+    this.engine.stop();
+    set({ course, openingClass: `section:${sectionId}` });
+    await this.prepareSection(courseId, sectionId);
+  }
+
+  async refreshCourse() {
+    const c = get().course;
+    if (!c) return;
+    try {
+      const fresh = await api.course(c.id);
+      if (get().course?.id === fresh.id) set({ course: fresh });
+    } catch {
+      /* keep the old copy */
+    }
+  }
+
+  /** Back to quick classes (a new question, a demo, a library lesson). */
+  leaveCourse() {
+    if (!get().course) return;
+    set({ course: null, classId: null, classLessonId: null, openingClass: null });
+    this.syncUrl();
+  }
+
+  private syncUrl(courseId?: string, classId?: string) {
+    if (typeof window === 'undefined') return;
+    const url = courseId ? `/?course=${encodeURIComponent(courseId)}&class=${encodeURIComponent(classId ?? '')}` : '/';
+    if (window.location.pathname + window.location.search !== url) window.history.replaceState(null, '', url);
+  }
+
+  /** Report the class done when the player finishes it; ask for the next class to be prepared halfway through. */
+  private courseTick(player: { finished: boolean; pos: { index: number } }) {
+    const s = get();
+    if (!s.course || !s.classId || !s.classLessonId || s.lessonId !== s.classLessonId || s.source !== 'socket') return;
+    const key = s.classLessonId;
+    const items = s.timeline.items.length;
+    if (!this.prefetched.has(key) && s.timeline.end && !s.generating && items > 0 && player.pos.index >= Math.floor(items / 2)) {
+      this.prefetched.add(key);
+      if (s.settings.prefetchNextClass && this.socket?.connected) this.socket.emit(COURSE_WS.prefetch, { courseId: s.course.id, classId: s.classId });
+    }
+    if (player.finished && s.timeline.end && !this.completed.has(key)) {
+      this.completed.add(key);
+      const { course, classId } = s;
+      void api
+        .completeClass(course.id, classId)
+        .then((r) => {
+          if (get().course?.id === course.id) set({ course: r.course });
+        })
+        .catch(() => this.completed.delete(key));
+    }
+  }
+
   /* -------------------------------------------- offline demo (fixtures) */
 
   /** Play a hand-written fixture through the real stream processor, line by line. */
   startDemo(id: FixtureId) {
+    this.leaveCourse();
     this.localRun?.cancel();
     this.engine.stop();
     const lessonId = `demo-${id}-${Date.now().toString(36)}`;
