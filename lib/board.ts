@@ -53,9 +53,13 @@ export interface BoardState {
   layout: Layout;
   /** Incremented on every board clear (keys the eraser wipe animation). */
   clears: number;
-  slots: Partial<Record<Slot, SlotEntry>>;
-  /** Slots in the order they were last filled, newest last. */
-  order: Slot[];
+  /**
+   * What is on the board, by place. Fixed layouts use their named slots; flowing layouts (board, full) use
+   * 'main' for the first item and 'f<seq>' keys for items added beside it, arranged on screen by flowRects.
+   */
+  slots: Partial<Record<BoardKey, SlotEntry>>;
+  /** Places in the order they were last filled, newest last. */
+  order: BoardKey[];
   focus: TargetRef | null;
   pointer: TargetRef | null;
   zoom: TargetRef | null;
@@ -89,6 +93,36 @@ export const emptyBoard = (layout: Layout = 'board'): BoardState => ({
 });
 
 /* ------------------------------------------------------------------ slots */
+
+/** A place on the board: a named slot, or a flowing item's key. */
+export type BoardKey = Slot | `f${number}`;
+
+/** Layouts where the board builds up like a teacher's whiteboard instead of swapping one item per slot. */
+export const FLOW_LAYOUTS: ReadonlySet<Layout> = new Set(['board', 'full', 'code']);
+/** Switches for the dev audit page (/audit), which compares the board with and without them. */
+export const boardOptions = { flow: true, fit: true };
+export const isFlow = (layout: Layout) => boardOptions.flow && FLOW_LAYOUTS.has(layout);
+/** At most this many items stay up in a flowing scene; the oldest leaves when another arrives. */
+export const FLOW_MAX = 3;
+/** Components that hold one idea at a time: a new one replaces the old instead of joining it. */
+const REPLACE_KINDS: ReadonlySet<ComponentName> = new Set(['title', 'note', 'analogy', 'code', 'chart', 'math', 'icon', 'html']);
+
+/**
+ * Where a step goes in a flowing scene. The same kind of component sharing ids with one on the board is that
+ * one being built up (a diagram repeated with more nodes): it replaces it in place. Otherwise it joins the board.
+ */
+export function flowKey(state: BoardState, c: ComponentName, allIds: string[], seq: number): { key: BoardKey; drop: BoardKey[] } {
+  const entries = state.order.map((k) => [k, state.slots[k]!] as const).filter(([, e]) => e);
+  const same = entries.filter(([, e]) => e.c === c);
+  const build = same.find(([, e]) => e.allIds.some((id) => allIds.includes(id))) ?? (REPLACE_KINDS.has(c) ? same[same.length - 1] : undefined);
+  if (build) return { key: build[0], drop: [] };
+  const key: BoardKey = entries.length === 0 ? 'main' : `f${seq}`;
+  // a big opening title has done its job once content arrives (the scene title stays in the header)
+  const drop: BoardKey[] = c === 'title' ? [] : entries.filter(([, e]) => e.c === 'title').map(([k]) => k);
+  const left = entries.filter(([k]) => !drop.includes(k));
+  for (let i = 0; left.length - i >= FLOW_MAX; i++) drop.push(left[i][0]);
+  return { key, drop };
+}
 
 export const LAYOUT_SLOTS: Record<Layout, Slot[]> = {
   board: ['main', 'top', 'bottom'],
@@ -149,9 +183,9 @@ function normalizeId(entry: SlotEntry, id: string): string {
   return item?.id ?? id;
 }
 
-function entriesNewestFirst(state: BoardState, stepId: string | null): [Slot, SlotEntry][] {
-  const list: [Slot, SlotEntry][] = [];
-  const cur = Object.entries(state.slots).find(([, e]) => e?.stepId === stepId) as [Slot, SlotEntry] | undefined;
+function entriesNewestFirst(state: BoardState, stepId: string | null): [BoardKey, SlotEntry][] {
+  const list: [BoardKey, SlotEntry][] = [];
+  const cur = Object.entries(state.slots).find(([, e]) => e?.stepId === stepId) as [BoardKey, SlotEntry] | undefined;
   if (cur) list.push(cur);
   for (let i = state.order.length - 1; i >= 0; i--) {
     const s = state.order[i];
@@ -161,7 +195,7 @@ function entriesNewestFirst(state: BoardState, stepId: string | null): [Slot, Sl
   return list;
 }
 
-export function resolveTarget(state: BoardState, stepId: string | null, target: string): { slot: Slot; entry: SlotEntry; id: string } | null {
+export function resolveTarget(state: BoardState, stepId: string | null, target: string): { slot: BoardKey; entry: SlotEntry; id: string } | null {
   if (!target) return null;
   for (const [slot, entry] of entriesNewestFirst(state, stepId)) {
     if (entry.stepId === target) return { slot, entry, id: '' };
@@ -180,7 +214,7 @@ function cueTargets(item: StepItem): Cue[] {
   return item.chunks.flatMap((c) => c.cues);
 }
 
-function withEntry(state: BoardState, slot: Slot, entry: SlotEntry): BoardState {
+function withEntry(state: BoardState, slot: BoardKey, entry: SlotEntry): BoardState {
   return { ...state, slots: { ...state.slots, [slot]: entry } };
 }
 
@@ -216,9 +250,25 @@ export function applyItemStart(state: BoardState, item: TimelineItem): BoardStat
           ...(clear ? { slots: {}, order: [], annotations: [], arrows: [], clears: s.clears + (sc.clear && s.sceneId ? 1 : 0) } : {}),
         };
       } else if (item.sceneStart) s = { ...s, agenda: null };
-      const slot = resolveSlot(s, step.c, step.props.slot);
-      const prev = s.slots[slot];
       const allIds = allIdsOf(step.c, step.props);
+      let slot: BoardKey;
+      if (isFlow(s.layout)) {
+        const placed = flowKey(s, step.c, allIds, item.seq);
+        slot = placed.key;
+        if (placed.drop.length) {
+          const slots = { ...s.slots };
+          const gone = placed.drop.map((k) => slots[k]?.stepId);
+          for (const k of placed.drop) delete slots[k];
+          s = {
+            ...s,
+            slots,
+            order: s.order.filter((o) => !placed.drop.includes(o)),
+            annotations: s.annotations.filter((a) => !gone.includes(a.stepId)),
+            arrows: s.arrows.filter((a) => !gone.includes(a.stepId)),
+          };
+        }
+      } else slot = resolveSlot(s, step.c, step.props.slot);
+      const prev = s.slots[slot];
       const targets = cueTargets(item);
       const draft: SlotEntry = { stepId: step.id, seq: item.seq, c: step.c, props: step.props, allIds, drawn: [], progressive: false, complete: false, lines: null, erased: [], dimmed: [] };
       const progressive = targets.some((cue) => {
@@ -245,7 +295,7 @@ export function applyItemStart(state: BoardState, item: TimelineItem): BoardStat
 
 export function applyItemEnd(state: BoardState, item: TimelineItem): BoardState {
   if (item.kind !== 'step') return state;
-  const found = Object.entries(state.slots).find(([, e]) => e?.stepId === item.step.id) as [Slot, SlotEntry] | undefined;
+  const found = Object.entries(state.slots).find(([, e]) => e?.stepId === item.step.id) as [BoardKey, SlotEntry] | undefined;
   if (!found) return state;
   const [slot, e] = found;
   if (e.complete) return state;

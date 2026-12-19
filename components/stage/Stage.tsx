@@ -3,10 +3,11 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Slot } from '@liveai/protocol';
-import type { BoardState, SlotEntry, TargetRef } from '@/lib/board';
+import { isFlow, type BoardKey, type BoardState, type SlotEntry, type TargetRef } from '@/lib/board';
 import { boardWords, stripCuesForFallback } from './util';
 import { StageContext, useStage, type StageCtx } from './context';
-import { ASIDE_INNER, slotRects, STAGE_H, STAGE_W, type Rect } from './layout';
+import { ASIDE_INNER, flowRects, slotRects, STAGE_H, STAGE_W, type Rect } from './layout';
+import { FitBox } from './FitBox';
 import { registry, StepBoundary } from './registry';
 import { RoughArrow, RoughShape } from './rough';
 import { meterHub } from '@/lib/ui/meter';
@@ -124,20 +125,28 @@ function Board(props: StageProps) {
 /** Slots + scene title + annotation layer, inside one zoomable group. */
 function BoardContent({ board, area, narrationOf, hideTitle }: { board: BoardState; area: Rect; narrationOf: (id: string) => string; hideTitle?: boolean }) {
   const wrapper = useRef<HTMLDivElement>(null);
-  const occupied = useMemo(() => new Set(Object.keys(board.slots) as Slot[]), [board.slots]);
+  const occupied = useMemo(() => new Set(Object.keys(board.slots).filter((k) => !/^f\d/.test(k)) as Slot[]), [board.slots]);
   const hasTitle = !!board.sceneTitle && !hideTitle;
   const rects = useMemo(() => {
     if (area.w !== STAGE_W) {
       // aside: a single column
-      const r: Partial<Record<Slot, Rect>> = {};
-      const keys = Object.keys(board.slots) as Slot[];
+      const r: Partial<Record<BoardKey, Rect>> = {};
+      const keys = Object.keys(board.slots) as BoardKey[];
       const each = (area.h - 20 * (keys.length - 1)) / Math.max(1, keys.length);
       keys
         .sort((a, b) => board.order.indexOf(a) - board.order.indexOf(b))
         .forEach((k, i) => (r[k] = { x: 0, y: i * (each + 20), w: area.w, h: each }));
       return r;
     }
-    return slotRects(board.layout, occupied, hasTitle);
+    if (isFlow(board.layout)) {
+      // arrival order, so places stay put as the board builds up
+      const keys = (Object.keys(board.slots) as BoardKey[]).sort((a, b) => board.slots[a]!.seq - board.slots[b]!.seq);
+      return flowRects(
+        keys.map((k) => ({ key: k, c: board.slots[k]!.c, props: board.slots[k]!.props })),
+        hasTitle,
+      ) as Partial<Record<BoardKey, Rect>>;
+    }
+    return slotRects(board.layout, occupied, hasTitle) as Partial<Record<BoardKey, Rect>>;
   }, [board.layout, board.slots, board.order, occupied, hasTitle, area]);
 
   const measure = useTargetRects(wrapper, board, area);
@@ -165,7 +174,7 @@ function BoardContent({ board, area, narrationOf, hideTitle }: { board: BoardSta
         </motion.div>
       )}
       <AnimatePresence mode="popLayout">
-        {(Object.entries(board.slots) as [Slot, SlotEntry][]).map(([slot, entry]) => {
+        {(Object.entries(board.slots) as [BoardKey, SlotEntry][]).map(([slot, entry]) => {
           const r = rects[slot];
           if (!r) return null;
           const { View } = registry[entry.c] ?? registry.note;
@@ -174,6 +183,7 @@ function BoardContent({ board, area, narrationOf, hideTitle }: { board: BoardSta
             <motion.div
               key={entry.stepId}
               data-step={entry.stepId}
+              data-c={entry.c}
               className="absolute"
               style={{ left: r.x, top: r.y, width: r.w, height: r.h, willChange: 'opacity, transform' }}
               initial={cards ? { opacity: 0, x: 120 } : { opacity: 0 }}
@@ -182,7 +192,9 @@ function BoardContent({ board, area, narrationOf, hideTitle }: { board: BoardSta
               transition={{ duration: 0.4 }}
             >
               <StepBoundary stepId={entry.stepId} box={r} fallbackText={stripCuesForFallback(narrationOf(entry.stepId))}>
-                <View entry={entry} box={r} />
+                <FitBox box={r}>
+                  <View entry={entry} box={r} />
+                </FitBox>
               </StepBoundary>
             </motion.div>
           );

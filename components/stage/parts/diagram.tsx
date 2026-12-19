@@ -88,14 +88,16 @@ export function DiagramView({ entry, box }: ComponentViewProps) {
   const nodes = entry.props.nodes as DNode[];
   const edges = (entry.props.edges ?? []) as DEdge[];
   const direction = (entry.props.direction ?? 'LR') as 'LR' | 'TB';
-  const [layout, setLayout] = useState<DiagramLayout | null>(null);
+  const [layouts, setLayouts] = useState<{ asked: NonNullable<DiagramLayout | null>; other: NonNullable<DiagramLayout | null> } | null>(null);
   const t = useTiming();
   const op = useFocusOpacity(entry.stepId);
 
   useEffect(() => {
     let live = true;
-    layoutDiagram(nodes, edges, direction)
-      .then((l) => live && setLayout(l))
+    // lay it out both ways: the board slot may suit the other direction better (bigger, more readable labels)
+    const other = direction === 'TB' ? 'LR' : 'TB';
+    Promise.all([layoutDiagram(nodes, edges, direction), layoutDiagram(nodes, edges, other)])
+      .then(([asked, alt]) => live && setLayouts({ asked: asked!, other: alt! }))
       .catch((e) => console.warn('[diagram] layout failed', e));
     return () => {
       live = false;
@@ -103,9 +105,12 @@ export function DiagramView({ entry, box }: ComponentViewProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(nodes), JSON.stringify(edges), direction]);
 
-  if (!layout) return <div className="h-full w-full" />;
+  if (!layouts) return <div className="h-full w-full" />;
   const pad = 30;
-  const scale = Math.min(1.25, (box.w - pad * 2) / Math.max(1, layout.width), (box.h - pad * 2) / Math.max(1, layout.height));
+  const fitOf = (l: { width: number; height: number }) => Math.min(1.5, (box.w - pad * 2) / Math.max(1, l.width), (box.h - pad * 2) / Math.max(1, l.height));
+  // keep the teacher's direction unless the other one is clearly more readable in this slot
+  const layout = fitOf(layouts.other) > fitOf(layouts.asked) * 1.25 ? layouts.other : layouts.asked;
+  const scale = fitOf(layout);
   const ox = (box.w - layout.width * scale) / 2;
   const oy = (box.h - layout.height * scale) / 2;
   const groups = [...new Set(nodes.map((n) => n.group ?? ''))];
@@ -159,7 +164,7 @@ export function DiagramView({ entry, box }: ComponentViewProps) {
                 </svg>
                 <motion.div
                   className="font-hand relative flex h-full items-center justify-center gap-3 px-4 text-center leading-tight text-[var(--ink)]"
-                  style={{ fontSize: Math.max(16, 24 * scale) }}
+                  style={{ fontSize: Math.max(22, 24 * scale) }}
                   initial={t.instant ? false : { opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: t.dur(0.35), duration: t.dur(0.3) }}

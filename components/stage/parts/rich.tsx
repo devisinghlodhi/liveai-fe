@@ -55,13 +55,19 @@ export function CodeView({ entry, box }: ComponentViewProps) {
     el?.scrollIntoView({ block: 'center', behavior: t.instant ? 'auto' : 'smooth' });
   }, [range, t.instant]);
 
-  const headerH = title ? 46 : 0;
-  const fs = Math.max(15, Math.min(26, (box.h - headerH - 40) / (Math.min(lines.length, 22) * 1.5)));
+  const headerH = title ? 54 : 0;
+  // readable first: sized by the longest line and up to 18 lines; longer code scrolls to the highlighted lines
+  const longest = Math.max(10, ...lines.map((l) => l.replace(/\t/g, '  ').length));
+  const byWidth = (box.w - 90) / (longest * 0.6);
+  const byHeight = (box.h - headerH - 40) / (Math.min(lines.length, 18) * 1.5);
+  const fs = Math.max(20, Math.min(30, byWidth, byHeight));
   const typeDur = t.dur(Math.min(1.6, 0.06 * lines.length + 0.4));
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-[var(--card-edge)] bg-[var(--code-bg)] shadow-lg" data-target={entry.stepId}>
+    <div className="flex h-full w-full items-center justify-center">
+    {/* the panel is as wide as its longest line (a short snippet doesn't sit in a huge empty window) */}
+    <div className="flex flex-col overflow-hidden rounded-xl border border-[var(--card-edge)] bg-[var(--code-bg)] shadow-lg" style={{ width: Math.min(box.w, Math.max(box.w * 0.55, longest * fs * 0.6 + 120)), height: Math.min(box.h, lines.length * fs * 1.5 + headerH + 44) }} data-target={entry.stepId}>
       {title && (
-        <div className="flex h-[46px] items-center gap-2 border-b border-[var(--card-edge)] px-4 font-mono text-sm text-[var(--ink-soft)]">
+        <div className="flex h-[54px] items-center gap-2.5 border-b border-[var(--card-edge)] px-5 font-mono text-[22px] text-[var(--ink-soft)]">
           <span className="h-3 w-3 rounded-full bg-[#ff5f57]" />
           <span className="h-3 w-3 rounded-full bg-[#febc2e]" />
           <span className="h-3 w-3 rounded-full bg-[#28c840]" />
@@ -96,6 +102,7 @@ export function CodeView({ entry, box }: ComponentViewProps) {
           );
         })}
       </div>
+    </div>
     </div>
   );
 }

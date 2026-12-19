@@ -87,7 +87,7 @@ export function AnalogyView({ entry, box }: ComponentViewProps) {
   const raw = because.replace(/^(because|क्योंकि)\s+/i, '');
   // "because You look…" reads oddly: lower-case the first letter of English text
   const why = /^[A-Z][a-z]/.test(raw) ? raw[0].toLowerCase() + raw.slice(1) : raw;
-  const fs = fitFont(concept.length + like.length + why.length + 30, { w: box.w - 300, h: Math.min(box.h, 420) - 80 }, { min: 20, max: 40 });
+  const fs = fitFont(concept.length + like.length + why.length + 30, { w: box.w - 300, h: Math.min(box.h, 420) - 80 }, { min: 26, max: 40 });
   // size the card to its content instead of the whole slot
   const cardH = Math.min(box.h, Math.max(240, fs * 7.2));
   const bulb = Math.min(110, cardH * 0.36);
@@ -116,13 +116,13 @@ export function AnalogyView({ entry, box }: ComponentViewProps) {
         </motion.div>
         <div className="font-hand min-w-0 flex-1 text-[var(--ink)]" style={{ fontSize: fs }}>
           <motion.div className="flex flex-wrap items-center gap-x-3 gap-y-2" initial={t.instant ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: t.dur(0.45), duration: t.dur(0.4) }}>
-            <span className="text-[var(--ink-soft)]" style={{ fontSize: fs * 0.75 }}>
+            <span className="text-[var(--ink-soft)]" style={{ fontSize: Math.max(22, fs * 0.75) }}>
               {words.thinkOf}
             </span>
             <span className="rounded-xl px-3 py-0.5 font-bold" style={{ background: 'color-mix(in srgb, var(--ink) 12%, transparent)' }}>
               {concept}
             </span>
-            <span className="text-[var(--ink-soft)]" style={{ fontSize: fs * 0.75 }}>
+            <span className="text-[var(--ink-soft)]" style={{ fontSize: Math.max(22, fs * 0.75) }}>
               {words.isLike}
             </span>
           </motion.div>
@@ -135,7 +135,7 @@ export function AnalogyView({ entry, box }: ComponentViewProps) {
           >
             <Clamp text={like} lines={2} />
           </motion.div>
-          <motion.div className="mt-3 text-[var(--ink-soft)]" style={{ fontSize: fs * 0.8 }} initial={t.instant ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: t.dur(1.15), duration: t.dur(0.5) }}>
+          <motion.div className="mt-3 text-[var(--ink-soft)]" style={{ fontSize: Math.max(22, fs * 0.8) }} initial={t.instant ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: t.dur(1.15), duration: t.dur(0.5) }}>
             <Clamp text={`${words.because} ${why}`} lines={3} />
           </motion.div>
         </div>

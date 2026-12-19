@@ -75,3 +75,50 @@ describe('board reducer', () => {
     expect(resolveSlot({ ...emptyBoard('code') }, 'code', 'aside')).toBe('main');
   });
 });
+
+describe('flowing board', () => {
+  const lesson = (steps: string[]) => {
+    const lines = [
+      '{"t":"intent","kind":"lesson","topic":"x"}',
+      '{"t":"lesson_start","title":"X","level":"beginner","outline":["a","b","c"],"language":"en"}',
+      '{"t":"scene","id":"s1","layout":"board","title":"S","clear":true}',
+      ...steps,
+      '{"t":"lesson_end","summary":["a"],"next":[]}',
+    ];
+    const p = new StreamProcessor({ lessonId: 'L' });
+    const items = buildTimeline([...p.push(lines.join('\n') + '\n'), ...p.end()]).items;
+    return boardAt(items, { index: items.length, chunk: -1 });
+  };
+  const step = (id: string, c: string, props: object) => JSON.stringify({ t: 'step', id, scene: 's1', c, props, narration: 'Look at this.' });
+  const diagram = (ids: string[]) => ({ nodes: ids.map((id) => ({ id, label: id })), edges: [] });
+  const kinds = (b: ReturnType<typeof lesson>) => b.order.map((k) => b.slots[k]!.c);
+
+  it('keeps earlier items and adds new ones beside them', () => {
+    const b = lesson([step('a', 'diagram', diagram(['x', 'y'])), step('b', 'note', { text: 'A note' })]);
+    expect(kinds(b)).toEqual(['diagram', 'note']);
+    expect(b.slots.main?.stepId).toBe('a');
+  });
+
+  it('builds a repeated diagram up in place', () => {
+    const b = lesson([step('a', 'diagram', diagram(['x', 'y'])), step('b', 'note', { text: 'n' }), step('c', 'diagram', diagram(['x', 'y', 'z']))]);
+    expect(kinds(b)).toEqual(['note', 'diagram']);
+    expect(b.slots.main?.stepId).toBe('c');
+  });
+
+  it('replaces a note with the next note, and drops the opening title once content arrives', () => {
+    const b = lesson([step('t', 'title', { text: 'Hello' }), step('a', 'note', { text: 'one' }), step('b', 'note', { text: 'two' })]);
+    expect(kinds(b)).toEqual(['note']);
+    expect(Object.values(b.slots)[0]?.stepId).toBe('b');
+  });
+
+  it('keeps at most three items, the oldest leaving first', () => {
+    const b = lesson([
+      step('a', 'diagram', diagram(['p'])),
+      step('b', 'bullets', { items: [{ id: 'i1', text: 'one' }] }),
+      step('c', 'note', { text: 'n' }),
+      step('d', 'compare', { columns: [{ id: 'l', title: 'L', points: [] }, { id: 'r', title: 'R', points: [] }] }),
+    ]);
+    expect(b.order.length).toBe(3);
+    expect(kinds(b)).toEqual(['bullets', 'note', 'compare']);
+  });
+});
