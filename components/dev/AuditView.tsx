@@ -73,10 +73,12 @@ export default function AuditView() {
       return;
     }
     void (async () => {
-      const lessons = (await api.lessons()).filter((l) => !only || l.id === only);
+      // a named lesson loads directly (course classes are not in the library list)
+      const lessons: { id: string; title: string }[] = only ? [{ id: only, title: only }] : await api.lessons();
       const out: Frame[] = [];
       for (const l of lessons) {
-        const { events } = await api.lesson(l.id);
+        const { events, lesson } = await api.lesson(l.id);
+        l.title = lesson.title;
         const items = buildTimeline(dedupeBySeq(events)).items;
         const tracker = new BoardTracker();
         // cues that pointed at nothing on the board (a lost animation each)

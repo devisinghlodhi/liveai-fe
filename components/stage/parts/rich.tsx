@@ -290,14 +290,28 @@ export function HtmlView({ entry, box }: ComponentViewProps) {
     () => `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; script-src 'nonce-${nonce}' ${origin}/vendor/tailwind-browser.js">
 <script src="${origin}/vendor/tailwind-browser.js"></script>
-<style>html,body{margin:0;background:transparent;color:${theme === 'whiteboard' ? '#1f2933' : '#f3f0e6'};font-family:system-ui,sans-serif}
+<style>html{font-size:26px;color-scheme:normal}html,body{margin:0;background:transparent;color:${theme === 'whiteboard' ? '#1f2933' : '#f3f0e6'};font-family:system-ui,sans-serif}
 [data-id]{transition:box-shadow .25s,opacity .3s,transform .25s}.cue-hl{box-shadow:0 0 0 4px #ffd166;transform:scale(1.03)}.cue-dim{opacity:.55}.cue-hidden{opacity:0}</style>
 </head><body>${html}
 <script nonce="${nonce}">
 (function(){
-  var post=function(){parent.postMessage({__tutor:1,height:document.documentElement.scrollHeight},'*')};
-  new ResizeObserver(post).observe(document.body);setTimeout(post,50);setTimeout(post,500);
+  var maxH=0,de=document.documentElement;
+  var post=function(){parent.postMessage({__tutor:1,height:de.scrollHeight},'*')};
+  // the root font is board-sized (26px of the 1600px board); shrink the whole page only when it would not fit its slot
+  // keep text readable: text too close to the colour behind it (light text on a white table) turns dark or light
+  var cx=document.createElement('canvas').getContext('2d',{willReadFrequently:true});cx.canvas.width=cx.canvas.height=1;
+  var rgb=function(c){if(!c||c==='transparent')return null;cx.clearRect(0,0,1,1);cx.fillStyle=c;cx.fillRect(0,0,1,1);var d=cx.getImageData(0,0,1,1).data;return {r:d[0],g:d[1],b:d[2],a:d[3]/255}};
+  var lum=function(c){var f=function(v){v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.2)};return 0.2126*f(c.r)+0.7152*f(c.g)+0.0722*f(c.b)};
+  var bgOf=function(el){for(;el&&el.nodeType===1;el=el.parentElement){var c=rgb(getComputedStyle(el).backgroundColor);if(c&&c.a>0.5)return c}return null};
+  var contrast=function(){document.querySelectorAll('body *').forEach(function(el){
+    if(!el.childNodes.length||![].some.call(el.childNodes,function(n){return n.nodeType===3&&n.textContent.trim()}))return;
+    var bg=bgOf(el),fg=rgb(getComputedStyle(el).color);if(!bg||!fg)return;
+    var a=lum(bg),b=lum(fg),r=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);
+    if(r<3)el.style.color=a>0.4?'#1f2933':'#f3f0e6'})};
+  var fit=function(){contrast();var b=document.body;b.style.zoom='';var k=Math.min(1,innerWidth/Math.max(1,de.scrollWidth),maxH?maxH/Math.max(1,de.scrollHeight):1);if(k<0.99)b.style.zoom=String(k);post()};
+  new ResizeObserver(post).observe(document.body);[50,300,900].forEach(function(t){setTimeout(fit,t)});
   addEventListener('message',function(e){var d=e.data;if(!d||!d.__tutor)return;
+    if(d.action==='fit'){maxH=d.maxH;fit();return}
     var all=document.querySelectorAll('[data-id]');
     if(d.action==='highlight'){all.forEach(function(el){var on=el.getAttribute('data-id')===d.id;el.classList.toggle('cue-hl',on);el.classList.toggle('cue-dim',!on)})}
     if(d.action==='reveal'){all.forEach(function(el){if(el.getAttribute('data-id')===d.id)el.classList.remove('cue-hidden')})}
@@ -317,6 +331,10 @@ export function HtmlView({ entry, box }: ComponentViewProps) {
     return () => window.removeEventListener('message', onMsg);
   }, [box.h]);
 
+  // tell the frame how tall its slot is, so it can shrink to fit
+  const sendFit = () => frame.current?.contentWindow?.postMessage({ __tutor: 1, action: 'fit', maxH: box.h }, '*');
+  useEffect(sendFit, [box.h]);
+
   // forward highlight cues into the frame (highlight and reveal only)
   useEffect(() => {
     const w = frame.current?.contentWindow;
@@ -328,7 +346,7 @@ export function HtmlView({ entry, box }: ComponentViewProps) {
 
   return (
     <div className="flex h-full w-full items-center justify-center" data-target={entry.stepId}>
-      <iframe ref={frame} title="illustration" sandbox="allow-scripts" srcDoc={srcDoc} className="w-full border-0" style={{ height: h, maxHeight: box.h }} />
+      <iframe ref={frame} title="illustration" sandbox="allow-scripts" srcDoc={srcDoc} onLoad={sendFit} className="w-full border-0" style={{ height: h, maxHeight: box.h, colorScheme: 'normal' /* same scheme inside and out, or the browser paints the frame white */ }} />
     </div>
   );
 }
