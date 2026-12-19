@@ -28,6 +28,7 @@ import {
 } from '@liveai/protocol';
 import { api } from '@/lib/net/api';
 import { connectTutor } from '@/lib/net/tutorSocket';
+import { Orb } from '../ui/orb';
 import { LanguageSwitch } from '../ui/LanguageSwitch';
 import { useT } from '@/lib/i18n';
 import { btnCls, inputCls, Shell } from '../pages/Shell';
@@ -200,9 +201,19 @@ export default function CourseWizard() {
           const idx = ['topic', 'shape', 'plan'].indexOf(step);
           return (
             <li key={st} className="flex items-center gap-2">
-              <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs ${i < idx ? 'bg-emerald-500 text-black' : i === idx ? 'bg-[var(--accent)] text-black' : 'bg-[var(--panel-2)] text-[var(--muted)]'}`}>{i < idx ? <Check size={13} /> : i + 1}</span>
-              <span className={i === idx ? 'text-[var(--text)]' : 'text-[var(--muted)]'}>{[t('What to learn'), t('Shape of the course'), t('Your plan')][i]}</span>
-              {i < 2 && <span className="mx-1 h-px w-8 bg-[var(--line)]" />}
+              <span
+                className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold transition-all duration-300 ${
+                  i < idx ? 'bg-emerald-400 text-black' : i === idx ? 'bg-[var(--accent)] text-black shadow-[var(--glow-accent)] ring-4 ring-[color-mix(in_srgb,var(--accent)_18%,transparent)]' : 'border border-[var(--line)] text-[var(--muted)]'
+                }`}
+              >
+                {i < idx ? <Check size={13} /> : i + 1}
+              </span>
+              <span className={`transition-colors ${i === idx ? 'font-medium text-[var(--text)]' : 'text-[var(--muted)]'}`}>{[t('What to learn'), t('Shape of the course'), t('Your plan')][i]}</span>
+              {i < 2 && (
+                <span className="relative mx-1 h-px w-10 overflow-hidden bg-[var(--line)]">
+                  <span className="absolute inset-y-0 left-0 bg-emerald-400 transition-[width] duration-500" style={{ width: i < idx ? '100%' : '0%' }} />
+                </span>
+              )}
             </li>
           );
         })}
@@ -227,7 +238,7 @@ export default function CourseWizard() {
           <div className="flex items-center gap-3">
             <span className="text-sm text-[var(--muted)]">{t('Teach me in')}</span>
             <LanguageSwitch value={language} onChange={setLanguage} />
-            <button disabled={topic.trim().length < 2} onClick={() => void goShape()} className="ml-auto inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 font-semibold text-black disabled:opacity-40">
+            <button disabled={topic.trim().length < 2} onClick={() => void goShape()} className="ml-auto btn-primary px-5 py-2.5">
               {t('Next')} <ArrowRight size={16} />
             </button>
           </div>
@@ -329,7 +340,7 @@ export default function CourseWizard() {
             <span className="text-sm text-[var(--muted)]">
               {t('About {total} in total: ~{classes} classes of {len}', { total: hours(est.minutes), classes: est.classes, len: hours(LENGTH_SIZING[length].minutes) })}
             </span>
-            <button onClick={() => void startPlan('create')} className="ml-auto inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 font-semibold text-black">
+            <button onClick={() => void startPlan('create')} className="ml-auto btn-primary px-5 py-2.5">
               <Sparkles size={16} /> {t('Create my plan')}
             </button>
           </div>
@@ -356,8 +367,9 @@ export default function CourseWizard() {
                 {(detail?.skipped.length ?? plan.start?.skipped.length ?? 0) > 0 && <p className="mt-2 text-xs text-[var(--muted)]">{t('Skipped because you know them:')} {(detail?.skipped ?? plan.start?.skipped ?? []).join(', ')}</p>}
               </div>
               {planning && (
-                <span className="flex items-center gap-2 rounded-full bg-[var(--panel-2)] px-3 py-1 text-sm text-[var(--muted)]">
-                  <Loader2 size={14} className="animate-spin" /> {busy(plan.status) ? (plan.status === 'thinking' ? t('Thinking about your course…') : t('Writing the sections…')) : t('Writing classes…')}
+                <span className="flex items-center gap-2 rounded-full border border-[var(--line)] bg-white/[0.04] py-1 pl-1.5 pr-3 text-sm">
+                  <Orb state="thinking" size={18} live={false} />
+                  <span className="text-shimmer">{busy(plan.status) ? (plan.status === 'thinking' ? t('Thinking about your course…') : t('Writing the sections…')) : t('Writing classes…')}</span>
                   <button onClick={cancelPlan} className="ml-1 hover:text-[var(--text)]" aria-label={t('Stop')}>
                     <X size={14} />
                   </button>
@@ -471,7 +483,7 @@ export default function CourseWizard() {
                   {t('Prepare all sections now')}
                 </button>
               )}
-              <button onClick={() => router.push(`/learn?course=${encodeURIComponent(detail.id)}&class=${encodeURIComponent(detail.classes[0].id)}`)} className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 font-semibold text-black">
+              <button onClick={() => router.push(`/learn?course=${encodeURIComponent(detail.id)}&class=${encodeURIComponent(detail.classes[0].id)}`)} className="btn-primary px-5 py-2.5">
                 <Play size={16} /> {t('Start course')}
               </button>
             </div>

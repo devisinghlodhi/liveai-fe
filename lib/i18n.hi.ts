@@ -1,5 +1,8 @@
 /** Hindi app text, keyed by the English text (see lib/i18n.ts). */
 export const HI: Record<string, string> = {
+  "• Saved to your library to watch again": "• दोबारा देखने के लिए लाइब्रेरी में सहेजा जाता है",
+  "• Interrupt with a question any time, by voice or text": "• कभी भी बोलकर या लिखकर सवाल पूछें",
+  "• Any topic, explained and drawn live": "• कोई भी विषय, बोलकर और बनाकर समझाया गया",
   "Offline": "ऑफ़लाइन",
   "Listening": "सुन रहे हैं",
   "Speaking": "बोल रहे हैं",

@@ -9,7 +9,7 @@ import { connectTutor } from '@/lib/net/tutorSocket';
 import { useT } from '@/lib/i18n';
 import { api } from '@/lib/net/api';
 import { btnCls, Card, Shell } from '../pages/Shell';
-import { ClassIcon, DEPTH_LABEL, hours, LENGTH_LABEL, LEVEL_LABEL, ProgressBar } from './shared';
+import { ClassIcon, DEPTH_LABEL, hours, LENGTH_LABEL, LEVEL_LABEL, ProgressRing } from './shared';
 
 const playUrl = (courseId: string, classId: string) => `/learn?course=${encodeURIComponent(courseId)}&class=${encodeURIComponent(classId)}`;
 
@@ -74,10 +74,19 @@ export default function CourseOverview({ id }: { id: string }) {
       }
     >
       {error && <p className="mb-4 rounded-xl border border-red-800/60 bg-red-950/40 px-4 py-2 text-sm text-red-200">{error}</p>}
-      {!course && !error && <p className="text-[var(--muted)]">{t('Loading…')}</p>}
+      {!course && !error && (
+        <div className="flex flex-col gap-4" aria-label={t('Loading…')}>
+          <div className="skeleton h-44" />
+          <div className="skeleton h-28" />
+          <div className="skeleton h-28" />
+        </div>
+      )}
       {course && (
         <>
-          <section className="mb-6 rounded-2xl glass p-5">
+          <section className="relative mb-8 overflow-hidden rounded-3xl glass p-6">
+            <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-[radial-gradient(circle,color-mix(in_srgb,#34d399_22%,transparent),transparent_70%)]" aria-hidden />
+            <div className="flex items-start gap-5">
+            <div className="min-w-0 flex-1">
             <h2 className="font-chalk text-5xl leading-tight">{course.title}</h2>
             {course.description && <p className="mt-2 text-[var(--muted)]">{course.description}</p>}
             <p className="mt-3 flex flex-wrap gap-2 text-xs text-[var(--muted)]">
@@ -87,15 +96,17 @@ export default function CourseOverview({ id }: { id: string }) {
               </span>
               {course.goal && <>· <span>{t('goal: {goal}', { goal: course.goal })}</span></>}
             </p>
-            <div className="mt-4 flex items-center gap-3">
-              <ProgressBar course={course} className="flex-1" />
-              <span className="text-sm text-[var(--muted)]">
+            </div>
+            <div className="flex flex-col items-center gap-1">
+              <ProgressRing course={course} size={76} />
+              <span className="text-xs tabular-nums text-[var(--muted)]">
                 {course.completedCount}/{course.classCount}
               </span>
             </div>
+            </div>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {resume && (
-                <Link href={playUrl(course.id, resume.id)} className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-2.5 font-semibold text-black">
+                <Link href={playUrl(course.id, resume.id)} className="btn-primary px-5 py-2.5">
                   <Play size={16} /> {course.completedCount ? t('Continue') : t('Start')}: {resume.title}
                 </Link>
               )}
@@ -125,7 +136,22 @@ export default function CourseOverview({ id }: { id: string }) {
           </section>
 
           {course.sections.map((sec, si) => ({ sec, si, classes: course.classes.filter((c) => c.sectionId === sec.id) })).map(({ sec, classes, si }) => (
-            <Card key={sec.id} title={`${si + 1}. ${sec.title} · ${hours(sec.minutes)}`} hint={sec.summary || undefined}>
+            <div key={sec.id} className="relative pl-10">
+              {/* the course as a path: a rail with one node per section, filled when its classes are done */}
+              {si < course.sections.length - 1 && <span className="absolute bottom-0 left-[13px] top-8 w-px bg-[var(--line)]" aria-hidden />}
+              <span
+                className={`absolute left-0 top-5 flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold ${
+                  classes.length > 0 && classes.every((c) => c.completed)
+                    ? 'bg-emerald-400 text-black shadow-[0_0_16px_rgba(52,211,153,0.6)]'
+                    : classes.some((c) => c.id === course.lastClassId)
+                      ? 'bg-[var(--accent)] text-black shadow-[var(--glow-accent)]'
+                      : 'border border-[var(--line-strong)] bg-[var(--panel-solid)] text-[var(--muted)]'
+                }`}
+                aria-hidden
+              >
+                {si + 1}
+              </span>
+            <Card title={`${sec.title} · ${hours(sec.minutes)}`} hint={sec.summary || undefined}>
               {sec.objectives.length > 0 && <p className="-mt-2 mb-3 text-xs text-[var(--muted)]">{t('You will:')} {sec.objectives.join(' · ')}</p>}
               {classes.length === 0 && (
                 <div className="flex flex-wrap items-center gap-3 rounded-lg bg-[var(--panel-2)] px-3 py-2 text-sm text-[var(--muted)]">
@@ -145,7 +171,7 @@ export default function CourseOverview({ id }: { id: string }) {
               )}
               <ul className="flex flex-col">
                 {classes.map((c) => (
-                  <li key={c.id} className="group flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-[var(--panel-2)]">
+                  <li key={c.id} className="group flex items-start gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-white/[0.04]">
                     <span className="mt-0.5">
                       <ClassIcon cls={c} current={c.id === course.lastClassId && !c.completed} />
                     </span>
@@ -171,6 +197,7 @@ export default function CourseOverview({ id }: { id: string }) {
                 ))}
               </ul>
             </Card>
+            </div>
           ))}
         </>
       )}

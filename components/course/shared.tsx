@@ -59,7 +59,41 @@ export function ProgressBar({ course, className = '' }: { course: Pick<CourseDet
   const pct = course.classCount ? Math.round((course.completedCount / course.classCount) * 100) : 0;
   return (
     <div className={`h-1.5 overflow-hidden rounded-full bg-[var(--panel-2)] ${className}`} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-      <div className="h-full rounded-full bg-gradient-to-r from-[var(--accent)] to-emerald-400 transition-all" style={{ width: `${pct}%` }} />
+      <div className="h-full rounded-full bg-gradient-to-r from-[var(--accent)] to-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.5)] transition-all duration-700" style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+/** Circular progress with a soft glow, for course cards. */
+export function ProgressRing({ course, size = 44 }: { course: Pick<CourseDetail, 'classCount' | 'completedCount'>; size?: number }) {
+  const pct = course.classCount ? course.completedCount / course.classCount : 0;
+  const r = size / 2 - 4;
+  const c = 2 * Math.PI * r;
+  const id = `ring-${size}`;
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }} role="progressbar" aria-valuenow={Math.round(pct * 100)} aria-valuemin={0} aria-valuemax={100}>
+      <svg width={size} height={size} className="-rotate-90">
+        <defs>
+          <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="var(--accent)" />
+            <stop offset="100%" stopColor="#34d399" />
+          </linearGradient>
+        </defs>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={4} />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={`url(#${id})`}
+          strokeWidth={4}
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - pct)}
+          style={{ transition: 'stroke-dashoffset 0.8s cubic-bezier(0.22,1,0.36,1)', filter: 'drop-shadow(0 0 4px rgba(52,211,153,0.5))' }}
+        />
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center text-[11px] font-semibold tabular-nums">{Math.round(pct * 100)}%</span>
     </div>
   );
 }
