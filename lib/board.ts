@@ -328,7 +328,7 @@ export function applyCue(state: BoardState, stepId: string | null, cue: Cue): Bo
 
 export interface Position {
   index: number;
-  /** Chunks of items[index] whose cues have fired: -1 = item started, none fired. */
+  /** Chunks of items[index] whose cues have fired: -1 = item started, none fired; -2 = not shown yet (its voice is loading). */
   chunk: number;
 }
 
@@ -356,7 +356,7 @@ export class BoardTracker {
   at(items: TimelineItem[], pos: Position): BoardState {
     const base = this.before(items, pos.index);
     const item = items[pos.index];
-    if (!item) return base;
+    if (!item || pos.chunk < -1) return base;
     return partialItem(base, item, pos.chunk);
   }
 }
@@ -381,5 +381,5 @@ export function playItem(base: BoardState, item: TimelineItem): BoardState {
 export function boardAt(items: TimelineItem[], pos: Position, initial = emptyBoard()): BoardState {
   let s = initial;
   for (let i = 0; i < pos.index && i < items.length; i++) s = playItem(s, items[i]);
-  return items[pos.index] ? partialItem(s, items[pos.index], pos.chunk) : s;
+  return items[pos.index] && pos.chunk >= -1 ? partialItem(s, items[pos.index], pos.chunk) : s;
 }

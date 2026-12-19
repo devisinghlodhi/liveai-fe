@@ -71,6 +71,8 @@ export class PlayerEngine {
   private generating = false;
   private track = 'main';
   private pos: Position = { index: 0, chunk: -1 };
+  /** The item at `pos` is waiting for its voice: keep it off the board until sound and picture can start together. */
+  private preparing = false;
   private mainPos: Position | null = null;
   private currentKey: string | null = null;
   private caption: Caption | null = null;
@@ -98,7 +100,8 @@ export class PlayerEngine {
     return {
       status: this.m.status,
       track: this.track,
-      pos: this.pos,
+      // chunk -2 = not shown yet (see Position in lib/board.ts)
+      pos: this.preparing ? { index: this.pos.index, chunk: -2 } : this.pos,
       mainPos: this.mainPos,
       caption: this.caption,
       check: this.check,
@@ -180,6 +183,8 @@ export class PlayerEngine {
     this.asidesAtAsk = null;
     this.m = { status: opts.autoplay ? 'thinking' : 'idle', resumeTo: null };
     this.thinkingSince = opts.autoplay ? Date.now() : null;
+    // autoplay: the first item stays hidden until its voice is ready (a paused lesson shows where it is)
+    this.preparing = !!opts.autoplay;
     this.emit();
     if (opts.autoplay) this.startRun();
   }
@@ -239,6 +244,7 @@ export class PlayerEngine {
   private cancelRun() {
     this.run?.abort();
     this.run = null;
+    this.preparing = false;
     if (this.resumeTimer) clearTimeout(this.resumeTimer);
     this.resumeTimer = null;
   }
@@ -504,6 +510,7 @@ export class PlayerEngine {
     this.checkResult = null;
     this.pos = { index: this.pos.index + 1, chunk: -1 };
     this.currentKey = this.items()[this.pos.index]?.key ?? null;
+    this.preparing = true; // the next item waits for its voice too
     this.send({ type: 'ANSWERED' });
     this.startRun();
   }
@@ -541,6 +548,19 @@ export class PlayerEngine {
     return clip;
   }
 
+  /**
+   * Wait for an item's first clip before it shows. Only items the player moves on to are hidden (advance, load
+   * with autoplay, after a check): an item already on screen (paused, seeked to) stays visible. The clip is
+   * cached, so playing it right after costs nothing.
+   */
+  private async prepare(text: string, signal: AbortSignal): Promise<Clip> {
+    try {
+      return await this.getClip(text, signal);
+    } finally {
+      this.preparing = false;
+    }
+  }
+
   private ready() {
     if (this.m.status === 'thinking' || this.m.status === 'buffering') this.send({ type: 'READY' });
   }
@@ -561,6 +581,7 @@ export class PlayerEngine {
             return;
           }
         } else if (!this.generating) {
+          this.preparing = false;
           this.finished = true;
           this.caption = null;
           if (this.m.status === 'thinking') this.m = { status: 'idle', resumeTo: null };
@@ -577,6 +598,13 @@ export class PlayerEngine {
       this.currentKey = item.key;
 
       if (item.kind === 'check') {
+        // the question card appears together with its voice
+        let clip: Clip | null = null;
+        try {
+          clip = await this.prepare(item.check.question, signal);
+        } catch (e) {
+          if (e instanceof AbortedError) throw e;
+        }
         this.ready();
         this.check = item;
         this.checkResult = null;
@@ -585,8 +613,7 @@ export class PlayerEngine {
         this.send({ type: 'CHECK' });
         this.deps.onPosition?.(this.track, this.pos, item);
         try {
-          const clip = await this.deps.tts.request(item.check.question);
-          await this.deps.audio.play(clip, { speed: speed(), signal });
+          if (clip) await this.deps.audio.play(clip, { speed: speed(), signal });
         } catch (e) {
           if (e instanceof AbortedError) throw e;
         }
@@ -594,6 +621,7 @@ export class PlayerEngine {
       }
 
       if (item.kind === 'cue') {
+        this.preparing = false;
         this.ready();
         this.pos = { index: this.pos.index, chunk: 0 };
         this.emit();
@@ -608,6 +636,17 @@ export class PlayerEngine {
       const startChunk = Math.max(0, this.pos.chunk);
       const stepStartedAt = Date.now();
       if (this.pos.chunk < 0) {
+        // nothing of this item shows until its first words are ready to play (thinking/buffering meanwhile)
+        const first = chunks.find((c) => c.speak);
+        this.deps.tts.prefetch(this.chunkTextsAhead(this.pos.index, 0, 3));
+        if (first?.speak) {
+          try {
+            await this.prepare(first.speak, signal);
+          } catch (e) {
+            if (e instanceof AbortedError) throw e; // a failed clip falls back below, as before
+          }
+        }
+        this.preparing = false;
         this.pos = { index: this.pos.index, chunk: -1 };
         this.emit();
         this.deps.onPosition?.(this.track, this.pos, item);
@@ -656,6 +695,7 @@ export class PlayerEngine {
 
   private advance() {
     this.pos = { index: this.pos.index + 1, chunk: -1 };
+    this.preparing = this.isRunning();
     this.currentKey = this.items()[this.pos.index]?.key ?? null;
     this.emit();
   }

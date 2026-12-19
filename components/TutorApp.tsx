@@ -33,24 +33,35 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
   // the app language comes with the server settings once they load
   useEffect(() => setUiLanguage(settings.uiLanguage), [settings.uiLanguage]);
 
+  /** The page was opened to play a class or lesson (for the Start button when sound is blocked). */
+  const [opening, setOpening] = useState(false);
   useEffect(() => {
-    const c = new TutorController();
+    // What to open comes from the address bar, not only the props: Next keeps a visited classroom alive (hidden)
+    // and shows it again with its first props, while the URL has moved on (a question already asked, a lesson
+    // opened since). Reading the URL means coming back never re-asks an old question or reopens an old class.
+    const props = { course: initialCourse, cls: initialClass, section: initialSection, lesson: initialLesson, ask: initialAsk, resume: !!resume };
+    const sp = window.location.pathname === '/learn' ? new URLSearchParams(window.location.search) : null;
+    const want = sp
+      ? { course: sp.get('course') ?? undefined, cls: sp.get('class') ?? undefined, section: sp.get('section') ?? undefined, lesson: sp.get('lesson') ?? undefined, ask: sp.get('ask') ?? undefined, resume: sp.get('resume') === '1' }
+      : props;
+    const c = new TutorController(); // starts with a clean classroom (no lesson or course left from last time)
     ctl.current = c;
     void c.init().then(async () => {
       // arriving from the home page counts as a click, so sound can usually start without another one
       const active = typeof navigator !== 'undefined' && navigator.userActivation?.hasBeenActive;
       const unlocked = active ? await Promise.race([c.engine.unlock(), new Promise<boolean>((r) => setTimeout(() => r(false), 800))]) : false;
       if (c !== ctl.current || c.isDisposed) return;
-      if (initialCourse && initialSection) void c.openSection(initialCourse, initialSection);
-      else if (initialCourse) void c.openClass(initialCourse, initialClass || undefined);
+      if (want.course && want.section) void c.openSection(want.course, want.section);
+      else if (want.course) void c.openClass(want.course, want.cls || undefined);
       // a saved lesson starts by itself when sound is allowed; otherwise the Start button plays it
-      else if (initialLesson) void c.openLesson(initialLesson, !!resume, { autoplay: unlocked });
-      if (initialAsk) {
-        // the question from the home page; drop it from the URL so a reload doesn't ask again
+      else if (want.lesson) void c.openLesson(want.lesson, want.resume, { autoplay: unlocked });
+      if (want.ask) {
+        // the question from the home page always starts a new lesson; drop it from the URL so it is asked once
         window.history.replaceState(null, '', '/learn');
-        if (unlocked) void c.askWhenReady(initialAsk);
-        else setPendingAsk(initialAsk);
+        if (unlocked) void c.askWhenReady(want.ask);
+        else setPendingAsk(want.ask);
       }
+      setOpening(!!(want.course || want.lesson));
       setReady(true);
     });
     return () => c.dispose();
@@ -129,7 +140,7 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
   const hasLesson = timeline.items.length > 0;
   const status = player.status;
   // a click is needed only when the page was opened to play something and the browser still blocks sound
-  const needsStart = ready && player.needsGesture && (!!pendingAsk || !!initialCourse || !!initialLesson);
+  const needsStart = ready && player.needsGesture && (!!pendingAsk || opening);
 
   /* ------------------------------------------------- floating controls */
   const stageArea = useRef<HTMLDivElement>(null);

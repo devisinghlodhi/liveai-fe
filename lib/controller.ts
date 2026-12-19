@@ -31,7 +31,7 @@ import { AudioOut, TtsQueue, type TtsConfig } from './audio/tts';
 import { API_URL, api, getToken } from './net/api';
 import { PlayerEngine } from './player/engine';
 import type { Position } from './board';
-import { notify, useTutor } from './store';
+import { emptyTimeline, initialPlayer, notify, useTutor } from './store';
 import { VoiceInput } from './voice/ptt';
 
 const SESSION_KEY = 'liveai.sessionId';
@@ -104,7 +104,23 @@ export class TutorController {
   /* --------------------------------------------------------------- setup */
 
   async init() {
-    set((s) => ({ voice: { ...s.voice, supported: this.voice.engine !== null } }));
+    // the store outlives a classroom: start clean, so nothing of the last lesson or course shows or is continued
+    set((s) => ({
+      source: 'socket',
+      lessonId: null,
+      events: [],
+      timeline: emptyTimeline(),
+      generating: false,
+      gen: null,
+      error: null,
+      player: initialPlayer,
+      metrics: {},
+      course: null,
+      classId: null,
+      classLessonId: null,
+      openingClass: null,
+      voice: { ...s.voice, active: false, partial: '', error: null, editable: null, supported: this.voice.engine !== null },
+    }));
     const local = this.loadLocalSettings();
     if (local) set({ settings: local });
     this.listen();
@@ -250,6 +266,7 @@ export class TutorController {
       set({ source: 'socket', error: null });
       this.setEvents(st.lessonId, [], true);
       this.engine.load(get().timeline, { generating: true, autoplay: true });
+      if (!get().course) this.syncUrl();
       if (st.pausedLessonId) {
         const back = st.pausedLessonId;
         notify(tr('Saved the previous lesson to finish later.'), 'info', { label: tr('Open it'), run: () => void this.openLesson(back, true) }, 10000);
@@ -442,6 +459,7 @@ export class TutorController {
       if (this.disposed) return; // the classroom closed while this loaded
       const tl = buildTimeline(dedupeBySeq(events));
       set({ source: 'socket', lessonId: id, events: dedupeBySeq(events), timeline: tl, generating: lesson.status === 'generating', error: null });
+      if (!opts.inCourse) this.syncUrl();
       let startAt: Position | undefined;
       if (resume && lesson.lastPosition?.step) {
         const idx = tl.items.findIndex((i) => i.kind === 'step' && i.step.id === lesson.lastPosition!.step);
@@ -577,12 +595,18 @@ export class TutorController {
   leaveCourse() {
     if (!get().course) return;
     set({ course: null, classId: null, classLessonId: null, openingClass: null });
-    this.syncUrl();
+    this.syncUrl(undefined, undefined, true); // what comes next (a question, a lesson) sets its own URL
   }
 
-  private syncUrl(courseId?: string, classId?: string) {
-    if (typeof window === 'undefined') return;
-    const url = courseId ? `/learn?course=${encodeURIComponent(courseId)}&class=${encodeURIComponent(classId ?? '')}` : '/learn';
+  /** Keep the address bar on what is showing (a class, or a quick lesson), so coming back or reloading reopens it. */
+  private syncUrl(courseId?: string, classId?: string, plain = false) {
+    if (typeof window === 'undefined' || this.disposed || window.location.pathname !== '/learn') return;
+    const lessonId = plain ? null : get().lessonId;
+    const url = courseId
+      ? `/learn?course=${encodeURIComponent(courseId)}&class=${encodeURIComponent(classId ?? '')}`
+      : lessonId && !lessonId.startsWith('demo-')
+        ? `/learn?lesson=${encodeURIComponent(lessonId)}&resume=1`
+        : '/learn';
     if (window.location.pathname + window.location.search !== url) window.history.replaceState(null, '', url);
   }
 
