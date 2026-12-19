@@ -2,10 +2,10 @@
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Captions as CaptionsIcon, Check, ChevronLeft, ChevronRight, Loader2, Pause, Play, RotateCcw, Square, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type { Timeline } from '@liveai/protocol';
 import type { EngineSnapshot } from '@/lib/player/engine';
-import { InputBar, Scrubber } from './controls';
+import { AskField, KeyboardButton, MicButton, Scrubber, useAsk } from './controls';
 import { Orb, type OrbState } from './orb';
 import { Waveform } from './waveform';
 import { useT } from '@/lib/i18n';
@@ -184,7 +184,20 @@ export function PlayerDock(p: DockProps) {
   const btn = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text)] hover:bg-white/10 disabled:opacity-30';
   const items = p.timeline.items.length;
   const current = p.player.track === 'main' ? p.player.pos.index : (p.player.mainPos?.index ?? 0);
-  const fade = reduce ? { opacity: 0 } : { opacity: 0, y: 8 };
+  const wide = useWide();
+  const [askOpen, setAskOpen] = useState(false);
+  const { onWake, inputRef } = p;
+  const ask = useAsk({
+    onSend: p.onSend,
+    onNew: p.onNew,
+    onOpen: useCallback(() => {
+      setAskOpen(true);
+      onWake();
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }, [onWake, inputRef]),
+  });
+  // the text row shows while asked for, while a draft waits in it, and while a spoken question is transcribed
+  const showAsk = full && (askOpen || ask.listening || !!ask.text.trim());
 
   const playBtn = (
     <button
@@ -196,6 +209,38 @@ export function PlayerDock(p: DockProps) {
     >
       {st === 'thinking' ? <Loader2 className="animate-spin" size={18} /> : playing ? <Pause size={18} /> : <Play size={18} className="ml-0.5" />}
     </button>
+  );
+
+  const navTools = (
+    <>
+      <button className={btn} onClick={p.onRestart} disabled={!p.hasLesson} aria-label={t('Restart')} title={t('Restart from the beginning')}>
+        <RotateCcw size={15} />
+      </button>
+      <button className={btn} onClick={p.onPrev} disabled={!p.hasLesson} aria-label={t('Previous step (J)')} title={t('Previous step (J)')}>
+        <ChevronLeft size={20} />
+      </button>
+      <button className={btn} onClick={p.onNext} disabled={!p.hasLesson} aria-label={t('Next step (L)')} title={t('Next step (L)')}>
+        <ChevronRight size={20} />
+      </button>
+    </>
+  );
+  const setTools = (
+    <>
+      <SpeedMenu speed={p.speed} onSpeed={p.onSpeed} onOpenChange={p.onMenu} />
+      <button className={`${btn} ${p.captions ? '!text-[var(--accent)]' : ''}`} onClick={p.onCaptions} aria-label={t('Captions (C)')} title={t('Captions (C)')}>
+        <CaptionsIcon size={18} />
+      </button>
+      {p.generating && (
+        <button className={btn} onClick={p.onCancel} aria-label={t('Stop generating')} title={t('Stop generating the rest of this lesson')}>
+          <X size={16} />
+        </button>
+      )}
+      {(playing || st === 'paused' || st === 'resumePrompt') && (
+        <button className={btn} onClick={p.onStop} aria-label={t('Stop')} title={t('Stop')}>
+          <Square size={13} />
+        </button>
+      )}
+    </>
   );
 
   return (
@@ -210,9 +255,7 @@ export function PlayerDock(p: DockProps) {
       </AnimatePresence>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-3">
-        <motion.div
-          layout={!reduce}
-          transition={{ type: 'spring', stiffness: 420, damping: 36 }}
+        <div
           onPointerEnter={() => p.onHover(true)}
           onPointerLeave={() => p.onHover(false)}
           onFocus={(e) => {
@@ -223,83 +266,103 @@ export function PlayerDock(p: DockProps) {
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) p.onFocusWithin(false);
           }}
-          className={`glass pointer-events-auto ${full ? 'w-full max-w-[760px] rounded-2xl p-2' : 'rounded-full p-1.5'}`}
-          style={{ borderRadius: full ? 16 : 999 }}
+          className={`glass pointer-events-auto flex max-w-full flex-col p-1.5 transition-[border-radius] duration-300 ${full ? 'rounded-[22px]' : 'rounded-[28px]'}`}
         >
-          <AnimatePresence initial={false}>
-            {full && items > 0 && (
-              <motion.div key="scrub" className="flex items-center gap-3 px-2 pb-1 pt-1" initial={fade} animate={{ opacity: 1, y: 0 }} exit={fade} transition={{ duration: 0.18 }}>
-                <div className="min-w-0 flex-1">
-                  <Scrubber timeline={p.timeline} player={p.player} onSeek={p.onSeek} />
-                </div>
-                <span className="shrink-0 text-[11px] tabular-nums text-[var(--muted)]">
-                  {Math.min(current + 1, items)}/{items}
-                </span>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          <div className={`flex items-center ${full ? 'flex-wrap gap-1 sm:flex-nowrap' : 'gap-1.5'}`}>
-            {full && (
-              <button className={btn} onClick={p.onPrev} disabled={!p.hasLesson} aria-label={t('Previous step (J)')} title={t('Previous step (J)')}>
-                <ChevronLeft size={20} />
-              </button>
-            )}
-            {playBtn}
-            {(p.voiceState === 'speaking' || p.voiceState === 'listening' || p.voiceState === 'thinking' || p.voiceState === 'buffering') && (
-              <span className="flex shrink-0 items-center gap-2 px-1.5" title={p.voiceState === 'listening' ? t('Listening') : t('Speaking')}>
-                <Orb state={p.voiceState} size={16} />
-                <Waveform width={full ? 56 : 64} height={22} bars={full ? 12 : 14} />
+          {/* rows above the controls: they grow upwards, so the control row never moves */}
+          <Row open={full && items > 0} reduce={!!reduce}>
+            <div className="flex items-center gap-3 px-2 pb-1 pt-1">
+              <div className="min-w-0 flex-1">
+                <Scrubber timeline={p.timeline} player={p.player} onSeek={p.onSeek} />
+              </div>
+              <span className="shrink-0 text-[11px] tabular-nums text-[var(--muted)]">
+                {Math.min(current + 1, items)}/{items}
               </span>
-            )}
-            {full && (
-              <>
-                <button className={btn} onClick={p.onNext} disabled={!p.hasLesson} aria-label={t('Next step (L)')} title={t('Next step (L)')}>
-                  <ChevronRight size={20} />
-                </button>
-                <button className={btn} onClick={p.onRestart} disabled={!p.hasLesson} aria-label={t('Restart')} title={t('Restart from the beginning')}>
-                  <RotateCcw size={15} />
-                </button>
-              </>
-            )}
-
-            <div className={full ? 'order-last w-full min-w-0 sm:order-none sm:w-auto sm:flex-1' : ''}>
-              <InputBar
-                collapsed={!full}
-                inputRef={p.inputRef}
-                onExpand={() => {
-                  p.onWake();
-                  requestAnimationFrame(() => p.inputRef.current?.focus());
-                }}
-                onSend={p.onSend}
-                onNew={p.onNew}
-                canNew={p.hasLesson}
-                onPttDown={p.onPttDown}
-                onPttUp={p.onPttUp}
-              />
             </div>
+          </Row>
+          <Row open={full && !wide} reduce={!!reduce}>
+            <div className="flex items-center justify-center gap-1 pb-1">
+              {navTools}
+              <span className="mx-1 h-5 w-px bg-[var(--line)]" />
+              {setTools}
+            </div>
+          </Row>
+          {/* not inert while closed: `/` focuses its input, which opens it (its controls just leave the Tab order) */}
+          <Row open={showAsk} reduce={!!reduce} focusable>
+            <div className="pb-1.5">
+              <AskField ask={ask} inputRef={inputRef} canNew={p.hasLesson} tabbable={showAsk} onClose={() => setAskOpen(false)} />
+            </div>
+          </Row>
 
-            {full && (
-              <>
-                <SpeedMenu speed={p.speed} onSpeed={p.onSpeed} onOpenChange={p.onMenu} />
-                <button className={`${btn} ${p.captions ? '!text-[var(--accent)]' : ''}`} onClick={p.onCaptions} aria-label={t('Captions (C)')} title={t('Captions (C)')}>
-                  <CaptionsIcon size={18} />
-                </button>
-                {p.generating && (
-                  <button className={btn} onClick={p.onCancel} aria-label={t('Stop generating')} title={t('Stop generating the rest of this lesson')}>
-                    <X size={16} />
-                  </button>
-                )}
-                {(playing || st === 'paused' || st === 'resumePrompt') && (
-                  <button className={btn} onClick={p.onStop} aria-label={t('Stop')} title={t('Stop')}>
-                    <Square size={13} />
-                  </button>
-                )}
-              </>
+          {/* left wing · fixed centre · right wing: the wings have equal widths, so the centre stays put */}
+          <div className="flex items-center justify-center">
+            {wide && (
+              <Wing open={full} side="left" reduce={!!reduce}>
+                {navTools}
+              </Wing>
+            )}
+            <div className="flex shrink-0 items-center gap-1.5">
+              {playBtn}
+              <span className="flex shrink-0 items-center gap-2 px-1.5" title={p.voiceState === 'listening' ? t('Listening') : p.voiceState === 'speaking' ? t('Speaking') : undefined}>
+                <Orb state={p.voiceState} size={16} />
+                <Waveform width={64} height={22} bars={14} />
+              </span>
+              <MicButton ask={ask} onPttDown={p.onPttDown} onPttUp={p.onPttUp} />
+              <KeyboardButton ask={ask} active={showAsk} />
+            </div>
+            {wide && (
+              <Wing open={full} side="right" reduce={!!reduce}>
+                {setTools}
+              </Wing>
             )}
           </div>
-        </motion.div>
+        </div>
       </div>
     </>
   );
+}
+
+/** Each wing is as wide as the widest it can be, on both sides alike, so the centre group never moves. */
+const WING = 176;
+
+/** Extra tools that slide out beside the centre group when the controls wake. */
+function Wing({ open, side, reduce, children }: { open: boolean; side: 'left' | 'right'; reduce: boolean; children: ReactNode }) {
+  return (
+    <motion.div
+      inert={!open}
+      initial={false}
+      animate={{ width: open ? WING : 0, opacity: open ? 1 : 0 }}
+      transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 38 }}
+      className={`flex shrink-0 items-center gap-1 overflow-hidden ${side === 'left' ? 'justify-end pr-2' : 'justify-start pl-2'}`}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/** A row above the controls that opens upwards. It stays mounted, so its contents keep their state. */
+function Row({ open, reduce, focusable, children }: { open: boolean; reduce: boolean; focusable?: boolean; children: ReactNode }) {
+  return (
+    <motion.div
+      inert={!open && !focusable}
+      initial={false}
+      animate={{ height: open ? 'auto' : 0, opacity: open ? 1 : 0 }}
+      transition={reduce ? { duration: 0 } : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      className="overflow-hidden"
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/** Whether there is room for the wings beside the centre group (on narrow screens they become a row above). */
+function useWide() {
+  const [wide, setWide] = useState(true);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 640px)');
+    const on = () => setWide(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return wide;
 }

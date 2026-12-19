@@ -7,7 +7,7 @@ import {
   Send,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import type { CheckItem, Timeline } from '@liveai/protocol';
 import type { EngineSnapshot } from '@/lib/player/engine';
 import { dismissNotice, useTutor, type Notice } from '@/lib/store';
@@ -58,91 +58,108 @@ const words0 = (t: string) => t.trim().length > 0;
 
 /* --------------------------------------------------------------- input bar */
 
-export function InputBar(props: {
-  onSend: (text: string) => void;
-  onPttDown: () => void;
-  onPttUp: () => void;
-  canNew: boolean;
-  onNew: (text: string) => void;
-  /** Mini dock: only the mic and a keyboard button (the text box stays mounted, so a draft survives). */
-  collapsed?: boolean;
-  onExpand?: () => void;
-  inputRef?: RefObject<HTMLInputElement | null>;
-}) {
+/**
+ * The learner's question draft, shared by the dock's mic and keyboard buttons and its text row (they sit in
+ * different places in the dock, so the state lives here rather than in one component).
+ */
+export function useAsk(opts: { onSend: (text: string) => void; onNew: (text: string) => void; onOpen: () => void }) {
   const voice = useTutor((s) => s.voice);
   const status = useTutor((s) => s.player.status);
-  const t = useT();
   const [text, setText] = useState('');
-  const ownInput = useRef<HTMLInputElement>(null);
-  const input = props.inputRef ?? ownInput;
-  // a low-confidence transcript lands here for editing
+  // a low-confidence transcript lands in the text row for editing
   useEffect(() => {
     if (voice.editable) {
       setText(voice.editable);
-      if (props.collapsed) props.onExpand?.();
-      else input.current?.focus();
+      opts.onOpen();
     }
   }, [voice.editable]); // eslint-disable-line react-hooks/exhaustive-deps
   const send = (asNew = false) => {
     const t = text.trim();
     if (!t) return;
     setText('');
-    if (asNew) props.onNew(t);
-    else props.onSend(t);
+    if (asNew) opts.onNew(t);
+    else opts.onSend(t);
   };
-  const listening = voice.active || status === 'listening';
+  return { text, setText, send, voice, status, listening: voice.active || status === 'listening', open: opts.onOpen };
+}
+export type Ask = ReturnType<typeof useAsk>;
+
+/** Hold to talk. */
+export function MicButton({ ask, onPttDown, onPttUp }: { ask: Ask; onPttDown: () => void; onPttUp: () => void }) {
+  const t = useT();
   return (
-    <div className={`flex items-center ${props.collapsed ? 'gap-1.5' : 'gap-1.5 rounded-full bg-black/25 p-1'}`}>
-      <button
-        aria-label={t('Hold to talk')}
-        title={voice.supported ? t('Hold to talk (or hold Space)') : t('Voice input is unavailable here; type instead')}
-        disabled={!voice.supported}
-        onPointerDown={(e) => {
-          e.preventDefault();
-          (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-          props.onPttDown();
-        }}
-        onPointerUp={props.onPttUp}
-        onPointerCancel={props.onPttUp}
-        className={`relative flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-full transition ${listening ? 'bg-red-500 text-white' : 'bg-white/10 text-[var(--text)] hover:bg-white/20'} disabled:opacity-40`}
-      >
-        <Mic size={18} />
-        {listening && <span className="absolute inset-0 animate-ping rounded-full bg-red-500/40" />}
-      </button>
-      {props.collapsed && (
-        <button
-          aria-label={t('Type a question (/)')}
-          title={t('Type a question (/)')}
-          onClick={props.onExpand}
-          className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text)] hover:bg-white/10 ${text.trim() ? 'text-[var(--accent)]' : ''}`}
-        >
-          <Keyboard size={18} />
-          {text.trim() && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--accent)]" title={t('You have an unsent question')} />}
-        </button>
-      )}
+    <button
+      aria-label={t('Hold to talk')}
+      title={ask.voice.supported ? t('Hold to talk (or hold Space)') : t('Voice input is unavailable here; type instead')}
+      disabled={!ask.voice.supported}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+        onPttDown();
+      }}
+      onPointerUp={onPttUp}
+      onPointerCancel={onPttUp}
+      className={`relative flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-full transition ${ask.listening ? 'bg-red-500 text-white' : 'bg-white/10 text-[var(--text)] hover:bg-white/20'} disabled:opacity-40`}
+    >
+      <Mic size={18} />
+      {ask.listening && <span className="absolute inset-0 animate-ping rounded-full bg-red-500/40" />}
+    </button>
+  );
+}
+
+/** Opens the text row (a dot shows when a typed question is waiting there). */
+export function KeyboardButton({ ask, active }: { ask: Ask; active: boolean }) {
+  const t = useT();
+  const draft = !!ask.text.trim();
+  return (
+    <button
+      aria-label={t('Type a question (/)')}
+      title={t('Type a question (/)')}
+      aria-pressed={active}
+      onClick={ask.open}
+      className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10 ${active || draft ? 'text-[var(--accent)]' : 'text-[var(--text)]'} ${active ? 'bg-white/10' : ''}`}
+    >
+      <Keyboard size={18} />
+      {draft && !active && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--accent)]" title={t('You have an unsent question')} />}
+    </button>
+  );
+}
+
+/** The text row: always mounted (so `/` can focus it and a draft survives), shown by the dock when open. */
+export function AskField({ ask, inputRef, canNew, tabbable, onClose }: { ask: Ask; inputRef: RefObject<HTMLInputElement | null>; canNew: boolean; tabbable: boolean; onClose: () => void }) {
+  const t = useT();
+  const { text, listening } = ask;
+  return (
+    <div className="flex items-center gap-1.5 rounded-full bg-black/25 p-1">
       <input
-        ref={input}
-        value={listening ? voice.partial || t('Listening…') : text}
+        ref={inputRef}
+        tabIndex={tabbable ? 0 : -1}
+        value={listening ? ask.voice.partial || t('Listening…') : text}
         readOnly={listening}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => ask.setText(e.target.value)}
+        onFocus={ask.open}
+        onBlur={() => !text.trim() && onClose()}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') send(e.shiftKey);
+          if (e.key === 'Enter') ask.send(e.shiftKey);
           e.stopPropagation();
         }}
-        placeholder={status === 'checking' ? t('Type your answer…') : t('Ask anything… (hold Space to talk)')}
-        onKeyUp={(e) => e.key === 'Escape' && input.current?.blur()}
-        className={`${props.collapsed ? 'hidden' : ''} h-10 min-w-0 flex-1 bg-transparent px-2 text-[15px] outline-none placeholder:text-[var(--muted)] ${listening ? 'italic text-[var(--muted)]' : ''}`}
+        placeholder={ask.status === 'checking' ? t('Type your answer…') : t('Ask anything… (hold Space to talk)')}
+        onKeyUp={(e) => {
+          if (e.key === 'Escape') {
+            e.currentTarget.blur();
+            onClose();
+          }
+        }}
+        className={`h-10 min-w-0 flex-1 bg-transparent px-3 text-[15px] outline-none placeholder:text-[var(--muted)] ${listening ? 'italic text-[var(--muted)]' : ''}`}
       />
-      {!props.collapsed && props.canNew && text.trim() && (
-        <button onClick={() => send(true)} title={t('Start a new lesson on this (Shift+Enter)')} className="h-10 shrink-0 rounded-full px-3 text-sm text-[var(--muted)] hover:bg-white/10">
+      {canNew && text.trim() && (
+        <button tabIndex={tabbable ? 0 : -1} onClick={() => ask.send(true)} title={t('Start a new lesson on this (Shift+Enter)')} className="h-10 shrink-0 rounded-full px-3 text-sm text-[var(--muted)] hover:bg-white/10">
           {t('New lesson')}
         </button>
       )}
-      {!props.collapsed && (
-        <button aria-label={t('Send')} onClick={() => send()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-black disabled:opacity-40" disabled={!text.trim() || listening}>
-          <Send size={16} />
-        </button>
-      )}
+      <button tabIndex={tabbable ? 0 : -1} aria-label={t('Send')} onClick={() => ask.send()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-black disabled:opacity-40" disabled={!text.trim() || listening}>
+        <Send size={16} />
+      </button>
     </div>
   );
 }
