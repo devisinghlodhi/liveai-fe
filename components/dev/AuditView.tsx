@@ -124,6 +124,13 @@ export default function AuditView() {
         kinds,
         smallTextByKind: items.filter((i) => i.minFont < 22).reduce<Record<string, number>>((m, i) => ((m[i.c] = (m[i.c] ?? 0) + 1), m), {}),
         clippedItems: items.filter((i) => i.clipped).map((i) => ({ c: i.c, lesson: frames[i.frame].title, scene: frames[i.frame].scene })),
+        // the size text actually ends up at (board px, after fitting), by kind: higher is more readable
+        textSize: Object.fromEntries(
+          ['bullets', 'note', 'analogy', 'compare', 'diagram', 'title'].map((k) => {
+            const xs = items.filter((i) => i.c === k && i.minFont < 99).map((i) => i.minFont);
+            return [k, xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null];
+          }),
+        ),
         cutText: results.current.cutText.length,
         cutTextByKind: results.current.cutText.reduce<Record<string, number>>((m, x) => ((m[x.c] = (m[x.c] ?? 0) + 1), m), {}),
         cutTextExamples: [...results.current.cutText.filter((x) => x.c !== "diagram"), ...results.current.cutText.filter((x) => x.c === "diagram")].slice(0, 25).map(({ frame: f, ...x }) => ({ ...x, lesson: frames[f].title, scene: frames[f].scene })),

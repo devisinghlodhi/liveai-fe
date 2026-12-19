@@ -259,7 +259,7 @@ function Annotations({ board, pointerRef, measure, area }: { board: BoardState; 
         })}
       </svg>
       <AnimatePresence>
-        {pointer && pointerRef && <Pen at={pointer} target={`${pointerRef.stepId}/${pointerRef.target}`} />}
+        {pointer && pointerRef && <Pointer at={pointer} target={`${pointerRef.stepId}/${pointerRef.target}`} />}
       </AnimatePresence>
     </>
   );
@@ -404,43 +404,33 @@ function BufferingShimmer() {
 }
 
 /**
- * The teacher's pen: it glides to whatever is being talked about and taps it (a small ripple) when it lands,
- * the way a teacher points at the board, resting where it does not cover the words.
+ * The teacher's pointer: a glowing dot that glides to whatever is being talked about and pulses once when it
+ * lands, resting where it does not cover the words (a line of code or a bullet: just past its right end).
  */
-function Pen({ at, target }: { at: Rect; target: string }) {
+function Pointer({ at, target }: { at: Rect; target: string }) {
   const { instant, reducedMotion } = useStage();
-  // a row (a line of code, a bullet) is pointed at from its right end, anything else just off its centre
   const row = at.w > at.h * 4;
-  const x = row ? at.x + at.w - 14 : at.x + Math.min(at.w - 8, at.w / 2 + 24);
-  const y = row ? at.y + at.h / 2 : at.y + Math.min(at.h - 4, at.h / 2 + 14);
+  const x = row ? at.x + at.w - 14 : at.x + Math.min(at.w - 10, at.w / 2 + 30);
+  const y = row ? at.y + at.h / 2 : at.y + Math.min(at.h - 6, at.h / 2 + 18);
   const still = instant || reducedMotion;
   return (
     <>
       <motion.div
-        key="pen"
-        className="pointer-events-none absolute left-0 top-0"
-        initial={{ opacity: 0, x, y: y + 24 }}
-        animate={{ opacity: 1, x, y }}
+        key="pointer"
+        className="pointer-events-none absolute left-0 top-0 h-5 w-5 rounded-full"
+        style={{ background: 'var(--hl)', boxShadow: '0 0 18px 6px color-mix(in srgb, var(--hl) 55%, transparent)' }}
+        initial={{ opacity: 0, x: x - 10, y: y - 10 }}
+        animate={{ opacity: 0.9, x: x - 10, y: y - 10 }}
         exit={{ opacity: 0 }}
-        transition={still ? { duration: 0 } : { type: 'spring', stiffness: 140, damping: 20, mass: 0.9 }}
+        transition={still ? { duration: 0 } : { type: 'spring', stiffness: 120, damping: 18 }}
         aria-hidden
-      >
-        {/* the tip is the element's origin */}
-        <svg width="74" height="74" viewBox="0 0 74 74" className="absolute -left-[3px] -top-[3px] overflow-visible drop-shadow-[0_6px_10px_rgba(0,0,0,0.45)]">
-          <g transform="rotate(-35 4 4)">
-            <path d="M4 4 L14 -2 L14 10 Z" fill="var(--ink)" />
-            <rect x="14" y="-3" width="46" height="14" rx="4" fill="var(--hl)" />
-            <rect x="14" y="-3" width="9" height="14" fill="color-mix(in srgb, var(--hl) 70%, black)" />
-            <rect x="52" y="-3" width="8" height="14" rx="3" fill="color-mix(in srgb, var(--ink) 80%, transparent)" />
-          </g>
-        </svg>
-      </motion.div>
+      />
       {!still && (
         <motion.span
           key={`tap-${target}`}
           className="pointer-events-none absolute rounded-full border-2 border-[var(--hl)]"
           style={{ left: x - 18, top: y - 18, width: 36, height: 36 }}
-          initial={{ opacity: 0.9, scale: 0.3 }}
+          initial={{ opacity: 0.8, scale: 0.4 }}
           animate={{ opacity: 0, scale: 1.6 }}
           transition={{ duration: 0.7, delay: 0.35, ease: 'easeOut' }}
           aria-hidden

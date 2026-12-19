@@ -75,10 +75,8 @@ export function fitFont(chars: number, box: { w: number; h: number }, opts: { mi
 
 /* ------------------------------------------------------------ flowing boards */
 
-/** Components that carry a scene: they get the big area when several items share the board. */
+/** Components that carry a scene: they anchor the board when several items share it. */
 const BIG = new Set(['diagram', 'sequence', 'code', 'compare', 'chart', 'timeline', 'math', 'html', 'image']);
-/** Big components that need the full width: they take the top band, the others share a row below. */
-const WIDE = new Set(['compare', 'timeline', 'sequence']);
 
 export interface FlowItem {
   key: string;
@@ -86,16 +84,107 @@ export interface FlowItem {
   props: Record<string, unknown>;
 }
 
-/** How much room an item's text wants, relative to the others in its column (1 to 3). */
-function weight(it: FlowItem): number {
-  const len = JSON.stringify(it.props).length;
-  return Math.max(1, Math.min(3, len / 160));
+type Size = { w: number; h: number };
+
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+const arr = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : []);
+const textOf = (v: unknown): string => (typeof v === 'string' ? v : Array.isArray(v) ? v.map(textOf).join(' ') : v && typeof v === 'object' ? Object.values(v).map(textOf).join(' ') : '');
+
+/**
+ * How well an item would read in a box, from 0 to 1: for text, the font it would get against a comfortable
+ * size; for visuals, the size they would be drawn at against their natural size. Rough on purpose: it only has
+ * to rank a handful of arrangements, the views themselves still fit their content exactly.
+ */
+export function readability(it: FlowItem, box: Size): number {
+  const p = it.props;
+  // the font text would get, against a comfortable size; words do not break, so a measure shorter than about
+  // 20 characters a line (one or two words) reads badly however big the box is
+  const font = (chars: number, b: Size, want: number, min = 18) => {
+    const fs = fitFont(chars, b, { min: 8, max: want });
+    const perLine = b.w / (fs * 0.6);
+    return (fs / want) * Math.min(1, perLine / 20) - (fs < min ? 0.3 : 0);
+  };
+  switch (it.c) {
+    case 'bullets':
+      return font(arr(p.items).reduce<number>((n, x) => n + textOf(x).length + 12, 0), { w: box.w - 70, h: box.h - 20 }, 40);
+    case 'note':
+      return font(str(p.text).length, { w: box.w - 90, h: box.h - 50 }, 40);
+    case 'analogy':
+      return font(textOf(p).length + 30, { w: box.w - 300, h: Math.min(box.h, 420) - 80 }, 40, 26);
+    case 'title':
+      return font(textOf(p).length, { w: box.w, h: box.h * 0.55 }, 72, 36);
+    case 'icon':
+      return Math.min(1, Math.min(box.w, box.h) / 260);
+    case 'compare': {
+      const cols = arr(p.columns) as { points?: unknown; title?: unknown }[];
+      const n = Math.max(1, cols.length);
+      const chars = Math.max(1, ...cols.map((c) => textOf(c.points).length + arr(c.points).length * 10));
+      const colW = (box.w - (n - 1) * (n === 2 ? 70 : 28)) / n;
+      // too narrow for columns: drawn as rows, which costs some size
+      if (colW < 300) return 0.85 * font(chars, { w: box.w - 80, h: (box.h / n) * 0.55 }, 30, 20);
+      return font(chars, { w: colW - 60, h: box.h - 140 }, 32, 20);
+    }
+    case 'diagram': {
+      // its natural size from its shape: levels along the longest path, nodes per level, and the room arrow
+      // labels take between levels; laid either way, as the view does, to see how big the nodes get
+      const { levels, breadth } = graphShape(p);
+      const edgeLabel = Math.max(0, ...arr(p.edges).map((e) => str((e as { label?: unknown }).label).length));
+      const lrW = levels * 230 + (levels - 1) * Math.max(60, edgeLabel * 10);
+      const lrH = breadth * 130;
+      const tbW = breadth * 280;
+      const tbH = levels * 120 + (levels - 1) * (edgeLabel ? 70 : 50);
+      const scale = Math.max(Math.min(box.w / lrW, box.h / lrH), Math.min(box.w / tbW, box.h / tbH));
+      return Math.min(1, scale / 0.9);
+    }
+    case 'sequence':
+    case 'timeline': {
+      const n = Math.max(1, arr(p.actors ?? p.events).length);
+      return Math.min(1, box.w / (n * 260), box.h / (it.c === 'timeline' ? 320 : 380));
+    }
+    case 'code': {
+      const lines = str(p.code).split('\n');
+      const longest = Math.max(20, ...lines.map((l) => l.length));
+      return Math.min(1, Math.min((box.w - 90) / (longest * 0.6), (box.h - 100) / (Math.min(18, lines.length) * 1.5)) / 26);
+    }
+    case 'image': {
+      const w = Math.min(box.w - 20, (box.h - 76) * (4 / 3));
+      return Math.min(1, w / 640);
+    }
+    case 'math':
+      return Math.min(1, box.w / 620, box.h / (arr(p.steps).length * 105 + 40));
+    default: // chart, html and anything new
+      return Math.min(1, box.w / 640, box.h / 360);
+  }
+}
+
+/** A diagram's levels (the longest path through its edges) and the most nodes on one level. */
+function graphShape(p: Record<string, unknown>): { levels: number; breadth: number } {
+  const ids = arr(p.nodes).map((n) => str((n as { id?: unknown }).id));
+  const edges = arr(p.edges).map((e) => e as { from?: unknown; to?: unknown });
+  const level = new Map(ids.map((id) => [id, 0]));
+  // longest-path levels; a bounded number of passes keeps cycles harmless
+  for (let pass = 0; pass < ids.length; pass++) {
+    let changed = false;
+    for (const e of edges) {
+      const a = level.get(str(e.from));
+      const b = level.get(str(e.to));
+      if (a !== undefined && b !== undefined && b < a + 1 && a + 1 < ids.length) {
+        level.set(str(e.to), a + 1);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  const counts = new Map<number, number>();
+  for (const l of level.values()) counts.set(l, (counts.get(l) ?? 0) + 1);
+  return { levels: Math.max(1, counts.size), breadth: Math.max(1, ...counts.values()) };
 }
 
 /**
- * Places for the items of a flowing scene, in arrival order. One item fills the board; with more, the first
- * big visual (or else the first item) anchors the board and the others gather beside it, so the board builds
- * up the way a teacher's whiteboard does. Deterministic: the same items always get the same places.
+ * Places for the items of a flowing scene, in arrival order. One item fills the board. With more, a few
+ * arrangements are tried (the main visual on the left at different widths, full-width bands, side by side or
+ * stacked) and the one where the worst-off item still reads best wins, so text gets the width it needs and a
+ * visual is not given room it cannot use. Deterministic: the same items always get the same places.
  */
 export function flowRects(items: FlowItem[], hasTitle: boolean): Record<string, Rect> {
   const top0 = hasTitle ? 128 : 60;
@@ -108,42 +197,79 @@ export function flowRects(items: FlowItem[], hasTitle: boolean): Record<string, 
     out[items[0].key] = { x: x0, y: top0, w: W, h: H };
     return out;
   }
-  const anchor = items.find((i) => BIG.has(i.c)) ?? items[0];
-  const rest = items.filter((i) => i !== anchor);
-  const share = (total: number, list: FlowItem[]) => {
-    const ws = list.map(weight);
+  /** Split a length between items, by how much text each holds (more text, more room). */
+  const split = (total: number, list: FlowItem[]) => {
+    const ws = list.map((it) => Math.max(1, Math.min(3, textOf(it.props).length / 120)));
     const sum = ws.reduce((a, b) => a + b, 0);
     const free = total - GAP * (list.length - 1);
     return ws.map((w) => (free * w) / sum);
   };
-  if (WIDE.has(anchor.c)) {
-    // bands in arrival order (what came first stays on top): the wide visual, and the others sharing a row
-    const ai = items.indexOf(anchor);
-    const before = items.slice(0, ai);
-    const after = items.slice(ai + 1);
-    const bands = [before, [anchor], after].filter((b) => b.length);
-    const textW = Math.max(...rest.map(weight));
-    const anchorH = Math.round(H * (textW > 1.6 ? 0.52 : 0.6));
-    const otherH = (H - anchorH - GAP * (bands.length - 1)) / (bands.length - 1);
+  const column = (list: FlowItem[], x: number, w: number, into: Record<string, Rect>) => {
     let y = top0;
-    for (const band of bands) {
-      const h = band[0] === anchor ? anchorH : otherH;
-      let x = x0;
-      share(W, band).forEach((w, i) => {
-        out[band[i].key] = { x, y, w, h };
-        x += w + GAP;
-      });
+    split(H, list).forEach((h, i) => {
+      into[list[i].key] = { x, y, w, h };
       y += h + GAP;
+    });
+  };
+  const row = (list: FlowItem[], y: number, h: number, into: Record<string, Rect>) => {
+    let x = x0;
+    split(W, list).forEach((w, i) => {
+      into[list[i].key] = { x, y, w, h };
+      x += w + GAP;
+    });
+  };
+
+  const candidates: { rects: Record<string, Rect>; bias: number }[] = [];
+  // any big visual may anchor the board (the first one is preferred): the one that needs the room gets it
+  const bigs = items.filter((i) => BIG.has(i.c));
+  for (const anchor of bigs.length ? bigs : [items[0]]) {
+    const rest = items.filter((i) => i !== anchor);
+    const first = anchor === (bigs[0] ?? items[0]) ? 0.02 : 0;
+    // the anchor on the left, the others stacked on the right
+    for (const f of [0.4, 0.5, 0.6]) {
+      const rects: Record<string, Rect> = {};
+      const leftW = Math.round((W - GAP) * f);
+      rects[anchor.key] = { x: x0, y: top0, w: leftW, h: H };
+      column(rest, x0 + leftW + GAP, W - leftW - GAP, rects);
+      candidates.push({ rects, bias: first + (f === 0.5 ? 0.01 : 0) });
     }
-    return out;
+    // the anchor in a full-width band, the others sharing a row above or below it (the order they came in
+    // is preferred, so what was drawn first tends to stay on top)
+    const anchorFirst = items.indexOf(anchor) === 0;
+    for (const g of [0.32, 0.5, 0.62])
+      for (const top of [true, false]) {
+        const rects: Record<string, Rect> = {};
+        const aH = H * g;
+        const oH = H - aH - GAP;
+        rects[anchor.key] = { x: x0, y: top ? top0 : top0 + oH + GAP, w: W, h: aH };
+        row(rest, top ? top0 + aH + GAP : top0, oH, rects);
+        candidates.push({ rects, bias: first + (top === anchorFirst ? 0.01 : 0) });
+      }
   }
-  const allSmall = rest.every((i) => !BIG.has(i.c));
-  const leftW = Math.round((W - GAP) * (BIG.has(anchor.c) && allSmall ? 0.6 : 0.5));
-  out[anchor.key] = { x: x0, y: top0, w: leftW, h: H };
-  let y = top0;
-  share(H, rest).forEach((h, i) => {
-    out[rest[i].key] = { x: x0 + leftW + GAP, y, w: W - leftW - GAP, h };
-    y += h + GAP;
-  });
-  return out;
+  // everything stacked, for two items
+  if (items.length === 2) {
+    const rects: Record<string, Rect> = {};
+    let y = top0;
+    split(H, items).forEach((h, i) => {
+      rects[items[i].key] = { x: x0, y, w: W, h };
+      y += h + GAP;
+    });
+    candidates.push({ rects, bias: 0 });
+  }
+
+  // the worst-off item decides; the total breaks near-ties; a small bias keeps the familiar half-and-half
+  const score = (rects: Record<string, Rect>) => {
+    const r = items.map((it) => readability(it, rects[it.key]));
+    return Math.min(...r) + 0.15 * (r.reduce((a, b) => a + b, 0) / r.length);
+  };
+  let best = candidates[0];
+  let bestScore = -Infinity;
+  for (const c of candidates) {
+    const sc = score(c.rects) + c.bias;
+    if (sc > bestScore + 1e-9) {
+      best = c;
+      bestScore = sc;
+    }
+  }
+  return best.rects;
 }
