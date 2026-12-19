@@ -48,16 +48,24 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 const imageCache = new Map<string, Promise<BoardImage | null>>();
+const imageKey = (q: string, subject?: string) => `${subject?.trim().toLowerCase() ?? ''}|${q.trim().toLowerCase()}`;
 
 export const api = {
-  /** A freely licensed picture for a board search phrase (found once on the server, then cached). */
-  resolveImage: (q: string) => {
-    const key = q.trim().toLowerCase();
+  /** A freely licensed picture for a board subject and search phrase (found once on the server, then cached). */
+  resolveImage: (q: string, subject?: string) => {
+    const key = imageKey(q, subject);
     let p = imageCache.get(key);
     if (!p) {
-      p = req<{ image: BoardImage | null }>(`/images/resolve?q=${encodeURIComponent(q)}`).then((r) => r.image, () => null);
+      const params = new URLSearchParams({ q, ...(subject ? { subject } : {}) });
+      p = req<{ image: BoardImage | null }>(`/images/resolve?${params}`).then((r) => r.image, () => null);
       imageCache.set(key, p);
     }
+    return p;
+  },
+  /** The learner flags a picture as wrong: the server never uses it for this subject again and answers the next best. */
+  reportImage: (q: string, subject: string | undefined, source: string) => {
+    const p = req<{ image: BoardImage | null }>('/images/report', { method: 'POST', body: JSON.stringify({ q, subject, source }) }).then((r) => r.image);
+    imageCache.set(imageKey(q, subject), p.catch(() => null));
     return p;
   },
   imageUrl: (file: string) => `${API_URL}/images/file/${encodeURIComponent(file)}`,
