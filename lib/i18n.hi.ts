@@ -338,4 +338,6 @@ export const HI: Record<string, string> = {
   "The key works": "key काम कर रही है",
   "Stored encrypted on this computer and never shown again.": "इस कंप्यूटर पर एन्क्रिप्ट करके रखी जाती है और दोबारा नहीं दिखाई जाती।",
   "Get a key": "key पाएँ",
+  "Default voice": "डिफ़ॉल्ट आवाज़",
+  "The key works for speech, but it may not list your voices, so the standard ElevenLabs voices are offered. To pick your own voices, turn on Voices: Read for this key in ElevenLabs.": "यह key बोलने के लिए काम करती है, पर आपकी आवाज़ों की सूची नहीं पढ़ सकती, इसलिए ElevenLabs की मानक आवाज़ें दिखाई जा रही हैं। अपनी आवाज़ें चुनने के लिए ElevenLabs में इस key के लिए Voices: Read चालू करें।",
 };

@@ -299,7 +299,7 @@ export default function SettingsView() {
           <Field label={t('Voice')}>
             {voices.length ? (
               <select className={inputCls} value={s.voice} onChange={(e) => void save({ voice: e.target.value })}>
-                {!voices.some((v) => v.id === s.voice) && <option value={s.voice}>{s.voice || t('default')}</option>}
+                {!voices.some((v) => v.id === s.voice) && <option value={s.voice}>{s.ttsProvider === 'browser' ? s.voice || t('default') : t('Default voice')}</option>}
                 {voices.map((v) => (
                   <option key={v.id} value={v.id}>
                     {v.name}
@@ -312,7 +312,21 @@ export default function SettingsView() {
             )}
           </Field>
           <Field label={t('Hindi voice')} hint={t('Used automatically for Devanagari text.')}>
-            <input className={inputCls} value={s.hindiVoice} onChange={(e) => setS({ ...s, hindiVoice: e.target.value })} onBlur={() => void save({ hindiVoice: s.hindiVoice.trim() })} />
+            {voices.length && s.ttsProvider !== 'browser' ? (
+              <select className={inputCls} value={s.hindiVoice} onChange={(e) => void save({ hindiVoice: e.target.value })}>
+                {!voices.some((v) => v.id === s.hindiVoice) && <option value={s.hindiVoice}>{t('Default voice')}</option>}
+                {[...voices]
+                  .sort((a, b) => Number(b.lang === 'hi') - Number(a.lang === 'hi'))
+                  .map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                      {v.lang ? ` (${v.lang})` : ''}
+                    </option>
+                  ))}
+              </select>
+            ) : (
+              <input className={inputCls} value={s.hindiVoice} onChange={(e) => setS({ ...s, hindiVoice: e.target.value })} onBlur={() => void save({ hindiVoice: s.hindiVoice.trim() })} />
+            )}
           </Field>
         </div>
         <Field label={t('Speed: {x}×', { x: s.speed.toFixed(2) })}>

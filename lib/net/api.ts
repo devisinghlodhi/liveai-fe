@@ -91,7 +91,7 @@ export const api = {
   /** The key goes to the local API only and is never sent back. */
   saveApiKey: (id: ApiKeyId, value: string) => req<ApiKeyStatus>(`/keys/${id}`, { method: 'PUT', body: JSON.stringify({ value }) }),
   removeApiKey: (id: ApiKeyId) => req<ApiKeyStatus>(`/keys/${id}`, { method: 'DELETE' }),
-  testApiKey: (id: ApiKeyId) => req<{ ok: boolean; detail?: string }>(`/keys/${id}/test`, { method: 'POST' }),
+  testApiKey: (id: ApiKeyId) => req<{ ok: boolean; detail?: string; warning?: boolean }>(`/keys/${id}/test`, { method: 'POST' }),
   geminiModels: () => req<string[]>('/providers/gemini/models'),
   voices: (provider?: string) => req<{ id: string; name: string; lang?: string }[]>(`/tts/voices${provider ? `?provider=${provider}` : ''}`),
   tts: (body: { text: string; voice: string; speed: number; lang: string; provider: string }) =>

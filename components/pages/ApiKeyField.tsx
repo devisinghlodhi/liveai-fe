@@ -31,7 +31,7 @@ export function ApiKeyField({
   const t = useT();
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState<'save' | 'test' | 'remove' | null>(null);
-  const [result, setResult] = useState<{ ok: boolean; detail?: string } | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; detail?: string; warning?: boolean } | null>(null);
 
   const test = async () => {
     setBusy('test');
@@ -119,8 +119,9 @@ export function ApiKeyField({
         )}
       </form>
       {result && (
-        <p className={`mt-1.5 flex items-center gap-1 text-xs ${result.ok ? 'text-emerald-300' : 'text-amber-300'}`}>
-          {result.ok ? <CheckCircle2 size={13} /> : <CircleAlert size={13} />} {result.detail ?? (result.ok ? t('The key works') : t('not available'))}
+        <p className={`mt-1.5 flex items-start gap-1 text-xs ${result.ok && !result.warning ? 'text-emerald-300' : 'text-amber-300'}`}>
+          {result.ok ? <CheckCircle2 size={13} className="mt-px shrink-0" /> : <CircleAlert size={13} className="mt-px shrink-0" />}
+          <span>{result.detail ? t(result.detail) : result.ok ? t('The key works') : t('not available')}</span>
         </p>
       )}
       <p className="mt-1 text-xs text-[var(--muted)]">
