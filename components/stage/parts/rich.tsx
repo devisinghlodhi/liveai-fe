@@ -290,7 +290,7 @@ export function HtmlView({ entry, box }: ComponentViewProps) {
     () => `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; script-src 'nonce-${nonce}' ${origin}/vendor/tailwind-browser.js">
 <script src="${origin}/vendor/tailwind-browser.js"></script>
-<style>html{font-size:26px;color-scheme:normal}html,body{margin:0;background:transparent;color:${theme === 'whiteboard' ? '#1f2933' : '#f3f0e6'};font-family:system-ui,sans-serif}
+<style>html{font-size:26px;color-scheme:normal}html,body{margin:0;overflow:hidden;background:transparent;color:${theme === 'whiteboard' ? '#1f2933' : '#f3f0e6'};font-family:system-ui,sans-serif}
 [data-id]{transition:box-shadow .25s,opacity .3s,transform .25s}.cue-hl{box-shadow:0 0 0 4px #ffd166;transform:scale(1.03)}.cue-dim{opacity:.55}.cue-hidden{opacity:0}</style>
 </head><body>${html}
 <script nonce="${nonce}">
@@ -307,7 +307,12 @@ export function HtmlView({ entry, box }: ComponentViewProps) {
     if(!el.childNodes.length||![].some.call(el.childNodes,function(n){return n.nodeType===3&&n.textContent.trim()}))return;
     var bg=bgOf(el),fg=rgb(getComputedStyle(el).color);if(!bg||!fg)return;
     var a=lum(bg),b=lum(fg),r=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);
-    if(r<3)el.style.color=a>0.4?'#1f2933':'#f3f0e6'})};
+    if(r<3)el.style.color=a>0.4?'#1f2933':'#f3f0e6'});
+    // svg labels are painted with fill: check them against the board behind the frame
+    var board=rgb(getComputedStyle(document.body).color),boardDark=board&&lum(board)>0.4;
+    document.querySelectorAll('svg text').forEach(function(t){var f=rgb(getComputedStyle(t).fill);if(!f||!board)return;
+      var bg=bgOf(t.closest('svg').parentElement)||(boardDark?{r:20,g:30,b:28}:{r:250,g:248,b:240});
+      var a=lum(bg),b=lum(f),r=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);if(r<3)t.style.fill=a>0.4?'#1f2933':'#f3f0e6'})};
   var fit=function(){contrast();var b=document.body;b.style.zoom='';var k=Math.min(1,innerWidth/Math.max(1,de.scrollWidth),maxH?maxH/Math.max(1,de.scrollHeight):1);if(k<0.99)b.style.zoom=String(k);post()};
   new ResizeObserver(post).observe(document.body);[50,300,900].forEach(function(t){setTimeout(fit,t)});
   addEventListener('message',function(e){var d=e.data;if(!d||!d.__tutor)return;
