@@ -95,7 +95,7 @@ export default function LibraryView() {
           )}
           <ul className="space-y-3">
             {courses?.map((c) => (
-              <li key={c.id} className="rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-4">
+              <li key={c.id} className="rounded-2xl glass p-4">
                 <div className="flex flex-wrap items-start gap-3">
                   <GraduationCap size={20} className="mt-1 text-[var(--accent)]" />
                   <div className="min-w-0 flex-1">
@@ -144,7 +144,7 @@ export default function LibraryView() {
           const st = STATUS[l.status];
           const canResume = !!l.lastPosition?.step;
           return (
-            <li key={l.id} className="rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-4">
+            <li key={l.id} className="rounded-2xl glass p-4">
               <div className="flex flex-wrap items-start gap-3">
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate text-lg font-semibold">{l.title}</h2>

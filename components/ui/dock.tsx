@@ -69,7 +69,7 @@ function SpeedMenu({ speed, onSpeed, onOpenChange }: { speed: number; onSpeed: (
             ref={list}
             role="menu"
             aria-label={t('Playback speed')}
-            className="absolute bottom-full right-0 mb-2 w-36 rounded-xl border border-white/10 bg-[var(--panel)] p-1 shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
+            className="absolute bottom-full right-0 mb-2 w-36 rounded-xl glass p-1 shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
             initial={{ opacity: 0, y: 6, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.97 }}

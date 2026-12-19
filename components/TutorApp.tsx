@@ -207,7 +207,7 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
   return (
     <div className="flex h-dvh flex-col gap-3 p-3">
       <header className="flex items-center gap-3 px-1">
-        <Link href="/" className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--text)]" title={t('Back to the home page')}>
+        <Link href="/" className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-[var(--muted)] hover:bg-[var(--panel-2)] hover:text-[var(--text)]" title={t('Back to the home page')}>
           <ArrowLeft size={16} /> {t('Home')}
         </Link>
         <div className="font-chalk text-3xl leading-none text-[var(--accent)]">AI Visual Tutor</div>
@@ -217,13 +217,13 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
           <span className="mr-2">
             <LanguageSwitch value={settings.language} onChange={(code) => ctl.current?.setLanguage(code)} />
           </span>
-          <Link href="/library" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--text)]">
+          <Link href="/library" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-[var(--muted)] hover:bg-[var(--panel-2)] hover:text-[var(--text)]">
             <BookOpen size={16} /> {t('Library')}
           </Link>
-          <Link href="/settings" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--text)]">
+          <Link href="/settings" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-[var(--muted)] hover:bg-[var(--panel-2)] hover:text-[var(--text)]">
             <SettingsIcon size={16} /> {t('Settings')}
           </Link>
-          <button onClick={() => setPanel((p) => !p)} className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)]" aria-label={t('Toggle side panel')}>
+          <button onClick={() => setPanel((p) => !p)} className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel-2)]" aria-label={t('Toggle side panel')}>
             {panel ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
           </button>
         </div>

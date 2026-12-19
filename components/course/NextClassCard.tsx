@@ -15,7 +15,7 @@ export function NextClassCard({ course, classId, onOpen, onOpenSection, onClose 
   return (
     <motion.div
       key="next-class"
-      className="absolute bottom-[190px] right-6 z-10 w-[25rem] max-w-[calc(100%-3rem)] rounded-2xl border border-[var(--line)] bg-[var(--panel)]/95 p-5 text-[var(--text)] shadow-2xl backdrop-blur"
+      className="absolute bottom-[190px] right-6 z-10 w-[25rem] max-w-[calc(100%-3rem)] rounded-2xl glass/95 p-5 text-[var(--text)] shadow-2xl backdrop-blur"
       initial={{ opacity: 0, y: 24, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 12 }}

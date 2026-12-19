@@ -77,7 +77,7 @@ export default function CourseOverview({ id }: { id: string }) {
       {!course && !error && <p className="text-[var(--muted)]">{t('Loading…')}</p>}
       {course && (
         <>
-          <section className="mb-6 rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5">
+          <section className="mb-6 rounded-2xl glass p-5">
             <h2 className="font-chalk text-5xl leading-tight">{course.title}</h2>
             {course.description && <p className="mt-2 text-[var(--muted)]">{course.description}</p>}
             <p className="mt-3 flex flex-wrap gap-2 text-xs text-[var(--muted)]">

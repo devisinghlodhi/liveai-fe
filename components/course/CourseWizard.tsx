@@ -338,7 +338,7 @@ export default function CourseWizard() {
 
       {step === 'plan' && (
         <div className="flex flex-col gap-5">
-          <div className="rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5">
+          <div className="rounded-2xl glass p-5">
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1">
                 <h2 className="font-chalk text-4xl leading-tight">{plan.start?.title ?? detail?.title ?? topic}</h2>
@@ -394,7 +394,7 @@ export default function CourseWizard() {
             {sections.map((sec, si) => {
               const list = classes.filter((c) => c.section === sec.id);
               return (
-                <motion.section key={sec.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-4">
+                <motion.section key={sec.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="rounded-2xl glass p-4">
                   <h3 className="flex items-baseline gap-2 text-lg font-semibold">
                     <span className="text-[var(--accent)]">{si + 1}.</span> {sec.title}
                     <span className="ml-auto text-xs font-normal text-[var(--muted)]">
@@ -461,7 +461,7 @@ export default function CourseWizard() {
           </div>
 
           {detail && !refused && detail.classes.length > 0 && !busy(plan.status) && (
-            <div className="sticky bottom-4 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--panel)]/95 p-4 shadow-2xl backdrop-blur">
+            <div className="sticky bottom-4 flex flex-wrap items-center gap-3 rounded-2xl glass/95 p-4 shadow-2xl backdrop-blur">
               <input className={`${inputCls} min-w-[16rem] flex-1`} placeholder={t('Not quite right? e.g. more practical, less theory, add testing')} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
               <button className={btnCls} onClick={() => void startPlan('regenerate')}>
                 <RefreshCw size={14} /> {t('Regenerate plan')}

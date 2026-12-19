@@ -21,7 +21,7 @@ export function SidePanel({ timeline, player, onSeek, course }: { timeline: Time
     </button>
   );
   return (
-    <aside className="flex h-full min-h-0 flex-col rounded-2xl border border-[var(--line)] bg-[var(--panel)]">
+    <aside className="flex h-full min-h-0 flex-col rounded-2xl glass">
       <div className="flex gap-1 border-b border-[var(--line)] p-2">
         {course && tabBtn('course', t('Course'))}
         {tabBtn('outline', t('Outline'))}

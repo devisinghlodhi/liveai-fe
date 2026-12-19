@@ -9,13 +9,15 @@ import { useT } from '@/lib/i18n';
 export function Shell({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
   const t = useT();
   return (
-    <div className="min-h-screen bg-[var(--app-bg)] text-[var(--text)]">
-      <header className="flex items-center gap-3 border-b border-[var(--line)] px-6 py-3">
-        <Link href="/" className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--text)]">
-          <ArrowLeft size={16} /> {t('Home')}
-        </Link>
-        <h1 className="font-chalk text-3xl text-[var(--accent)]">{title}</h1>
-        <div className="ml-auto flex items-center gap-2">{actions}</div>
+    <div className="min-h-screen text-[var(--text)]">
+      <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[color-mix(in_srgb,var(--app-bg)_70%,transparent)] backdrop-blur-xl">
+        <div className="mx-auto flex max-w-5xl items-center gap-3 px-6 py-3">
+          <Link href="/" className="btn-ghost px-2.5 py-1.5 text-sm">
+            <ArrowLeft size={16} /> {t('Home')}
+          </Link>
+          <h1 className="font-chalk text-3xl leading-none text-[var(--accent)]">{title}</h1>
+          <div className="ml-auto flex items-center gap-2">{actions}</div>
+        </div>
       </header>
       <main className="mx-auto max-w-4xl px-6 py-8">{children}</main>
     </div>
@@ -24,8 +26,8 @@ export function Shell({ title, children, actions }: { title: string; children: R
 
 export function Card({ title, children, hint }: { title: string; children: ReactNode; hint?: ReactNode }) {
   return (
-    <section className="mb-6 rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-5">
-      <h2 className="mb-1 text-base font-semibold">{title}</h2>
+    <section className="mb-6 rounded-2xl glass p-5">
+      <h2 className="mb-1 text-[15px] font-semibold tracking-tight">{title}</h2>
       {hint && <p className="mb-4 text-sm text-[var(--muted)]">{hint}</p>}
       {children}
     </section>
@@ -33,6 +35,6 @@ export function Card({ title, children, hint }: { title: string; children: React
 }
 
 export const inputCls =
-  'w-full rounded-lg border border-[var(--line)] bg-[var(--app-bg)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]';
+  'w-full rounded-xl border border-[var(--line)] bg-black/30 px-3 py-2 text-sm text-[var(--text)] outline-none transition focus:border-[color-mix(in_srgb,var(--ai-2)_60%,transparent)] focus:shadow-[var(--glow-sm)]';
 export const btnCls =
-  'inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-3 py-1.5 text-sm hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-50';
+  'inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-white/[0.03] px-3 py-1.5 text-sm transition hover:border-[var(--line-strong)] hover:bg-white/[0.06] hover:text-[var(--text)] disabled:opacity-50';

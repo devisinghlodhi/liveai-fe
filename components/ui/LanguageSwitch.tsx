@@ -14,7 +14,7 @@ export function LanguageSwitch({ value, onChange, size = 'sm' }: { value: string
       role="radiogroup"
       aria-label={t('Teaching language')}
       title={t('Teaching language: the language the teacher speaks and writes in')}
-      className={`flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--panel)] ${lg ? 'p-1.5' : 'p-0.5'}`}
+      className={`flex items-center gap-1 rounded-full glass ${lg ? 'p-1.5' : 'p-0.5'}`}
     >
       {!lg && <Languages size={14} className="mx-1.5 text-[var(--muted)]" aria-hidden />}
       {TEACHING_LANGUAGES.map((l) => {

@@ -79,17 +79,17 @@ export default function HomeView() {
 
   const active = (courses ?? []).filter((c) => c.classCount > 0 && c.completedCount < c.classCount).slice(0, 3);
   const recent = (lessons ?? []).slice(0, 4);
-  const card = 'rounded-3xl border border-[var(--line)] bg-[var(--panel)] p-6';
+  const card = 'rounded-3xl glass p-6';
 
   return (
-    <div className="min-h-screen bg-[var(--app-bg)] text-[var(--text)]">
+    <div className="min-h-screen text-[var(--text)]">
       <header className="mx-auto flex max-w-6xl items-center gap-3 px-6 py-4">
         <div className="font-chalk text-3xl leading-none text-[var(--accent)]">AI Visual Tutor</div>
         <nav className="ml-auto flex items-center gap-1">
-          <Link href="/library" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--text)]">
+          <Link href="/library" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-[var(--muted)] hover:bg-[var(--panel-2)] hover:text-[var(--text)]">
             <BookOpen size={16} /> {t('Library')}
           </Link>
-          <Link href="/settings" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--text)]">
+          <Link href="/settings" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-[var(--muted)] hover:bg-[var(--panel-2)] hover:text-[var(--text)]">
             <SettingsIcon size={16} /> {t('Settings')}
           </Link>
         </nav>
@@ -173,7 +173,7 @@ export default function HomeView() {
             <SectionHead title={t('Continue your courses')} href="/library?tab=courses" more={t('All courses')} />
             <div className="grid gap-4 md:grid-cols-3">
               {active.map((c) => (
-                <div key={c.id} className="flex flex-col rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-4">
+                <div key={c.id} className="flex flex-col rounded-2xl glass p-4">
                   <div className="line-clamp-2 font-semibold leading-snug">{c.title}</div>
                   <div className="mt-1 text-xs text-[var(--muted)]">
                     {t(DEPTH_LABEL[c.depth].label)} · {hours(c.totalMinutes)}
@@ -203,7 +203,7 @@ export default function HomeView() {
             <SectionHead title={t('Recent quick classes')} href="/library" more={t('Library')} />
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {recent.map((l) => (
-                <Link key={l.id} href={lessonHref(l)} className="group rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-4 transition hover:border-[var(--accent)]">
+                <Link key={l.id} href={lessonHref(l)} className="group rounded-2xl glass p-4 transition hover:border-[var(--accent)]">
                   <div className="line-clamp-2 font-medium leading-snug group-hover:text-[var(--accent)]">{l.title}</div>
                   <div className="mt-2 flex items-center gap-1.5 text-xs text-[var(--muted)]">
                     <Clock size={12} /> {new Date(l.createdAt).toLocaleDateString()}
