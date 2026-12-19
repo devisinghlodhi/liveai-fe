@@ -105,7 +105,7 @@ function SpeedMenu({ speed, onSpeed, onOpenChange }: { speed: number; onSpeed: (
 
 /**
  * Video-player style auto-hide: awake on pointer movement over `area` or any key, asleep after `delay` ms,
- * unless `pinned` (paused, typing, listening…). Returns whether the full controls show.
+ * unless `pinned`. The classroom uses it to hide the idle mouse pointer over the board.
  */
 export function useAutoHide(area: RefObject<HTMLElement | null>, pinned: boolean, delay = 2500) {
   const [awake, setAwake] = useState(true);
@@ -143,6 +143,41 @@ export function useAutoHide(area: RefObject<HTMLElement | null>, pinned: boolean
   return { visible: awake || pinned, wake };
 }
 
+/**
+ * The dock opens only for the dock itself: while the pointer is over it (or focus is inside it, handled by the
+ * caller), and closes a moment after the pointer leaves. A touch has no hover, so after a tap it stays a little
+ * longer. `wake()` opens it for a few seconds on purpose (e.g. the `/` shortcut, before focus moves inside).
+ */
+export function useHoverReveal(leaveDelay = 600, touchDelay = 3000, wakeFor = 2500) {
+  const [open, setOpen] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const over = useRef(false);
+  const later = useCallback((ms: number) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      if (!over.current) setOpen(false);
+    }, ms);
+  }, []);
+  const enter = useCallback(() => {
+    over.current = true;
+    if (timer.current) clearTimeout(timer.current);
+    setOpen(true);
+  }, []);
+  const leave = useCallback(
+    (pointerType: string) => {
+      over.current = false;
+      later(pointerType === 'touch' ? touchDelay : leaveDelay);
+    },
+    [later, leaveDelay, touchDelay],
+  );
+  const wake = useCallback(() => {
+    setOpen(true);
+    later(wakeFor);
+  }, [later, wakeFor]);
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  return { open, enter, leave, wake };
+}
+
 export interface DockProps {
   visible: boolean;
   player: EngineSnapshot;
@@ -152,7 +187,8 @@ export interface DockProps {
   generating: boolean;
   hasLesson: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
-  onHover: (over: boolean) => void;
+  /** The pointer entered or left the dock (with its pointer type: a touch has no real hover). */
+  onHover: (over: boolean, pointerType: string) => void;
   onFocusWithin: (inside: boolean) => void;
   onWake: () => void;
   onToggle: () => void;
@@ -256,8 +292,8 @@ export function PlayerDock(p: DockProps) {
 
       <div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-3">
         <div
-          onPointerEnter={() => p.onHover(true)}
-          onPointerLeave={() => p.onHover(false)}
+          onPointerEnter={(e) => p.onHover(true, e.pointerType)}
+          onPointerLeave={(e) => p.onHover(false, e.pointerType)}
           onFocus={(e) => {
             // typing, or moving through the controls with the keyboard; a mouse click on a button doesn't count
             const t = e.target as HTMLElement;
@@ -279,13 +315,15 @@ export function PlayerDock(p: DockProps) {
               </span>
             </div>
           </Row>
-          <Row open={full && !wide} reduce={!!reduce}>
-            <div className="flex items-center justify-center gap-1 pb-1">
-              {navTools}
-              <span className="mx-1 h-5 w-px bg-[var(--line)]" />
-              {setTools}
-            </div>
-          </Row>
+          {!wide && (
+            <Row open={full} reduce={!!reduce}>
+              <div className="flex items-center justify-center gap-1 pb-1">
+                {navTools}
+                <span className="mx-1 h-5 w-px bg-[var(--line)]" />
+                {setTools}
+              </div>
+            </Row>
+          )}
           {/* not inert while closed: `/` focuses its input, which opens it (its controls just leave the Tab order) */}
           <Row open={showAsk} reduce={!!reduce} focusable>
             <div className="pb-1.5">

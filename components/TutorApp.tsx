@@ -11,7 +11,7 @@ import { useTutor } from '@/lib/store';
 import { setUiLanguage, useT } from '@/lib/i18n';
 import { Stage } from './stage/Stage';
 import { Captions, CheckCard, Notices } from './ui/controls';
-import { PlayerDock, useAutoHide } from './ui/dock';
+import { PlayerDock, useAutoHide, useHoverReveal } from './ui/dock';
 import { DebugOverlay, SidePanel } from './ui/panels';
 import { LanguageSwitch } from './ui/LanguageSwitch';
 import { CourseBar } from './course/CourseBar';
@@ -162,14 +162,17 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
   /* ------------------------------------------------- floating controls */
   const stageArea = useRef<HTMLDivElement>(null);
   const askInput = useRef<HTMLInputElement>(null);
-  const [overDock, setOverDock] = useState(false);
   const [dockFocus, setDockFocus] = useState(false);
+  const reveal = useHoverReveal();
   const watching = status === 'playing' || status === 'buffering';
   const showingNext = inClass && player.finished && !!timeline.end && hideNext !== s.classId;
-  // the full controls stay up whenever there is something to do with them
-  const pinned = !hasLesson || !watching || overDock || dockFocus || menuOpen || s.voice.active || !!s.error || showingNext || needsStart;
-  const dock = useAutoHide(stageArea, pinned);
-  const wakeDock = dock.wake;
+  // the full controls stay up whenever there is something to do with them; otherwise they open only for the
+  // dock itself (pointer over it, or focus inside it) and fold back a moment after the pointer leaves
+  const pinned = !hasLesson || !watching || dockFocus || menuOpen || s.voice.active || !!s.error || showingNext || needsStart;
+  const dockOpen = pinned || reveal.open;
+  // the pointer itself still hides after a while without moving over the board, like a video player
+  const pointer = useAutoHide(stageArea, dockOpen);
+  const wakeDock = reveal.wake;
   useEffect(() => {
     focusAsk.current = () => {
       wakeDock();
@@ -259,7 +262,7 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
 
       <div className="flex min-h-0 flex-1 gap-3">
         <main className="flex min-w-0 flex-1 flex-col gap-2">
-          <div ref={stageArea} className={`relative min-h-0 flex-1 ${dock.visible ? '' : 'cursor-none'}`}>
+          <div ref={stageArea} className={`relative min-h-0 flex-1 ${pointer.visible ? '' : 'cursor-none'}`}>
             <Stage
               board={board}
               aside={showAside && asideBoard ? { board: asideBoard, reason: asideTrack!.start.reason } : null}
@@ -274,12 +277,12 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
               voice={status === 'playing' && !s.muted}
               scanning={status === 'thinking' || !!s.openingClass}
             />
-            <motion.div className="pointer-events-none absolute inset-x-0 z-20" animate={{ bottom: dock.visible && hasLesson ? 132 : 72 }} transition={{ duration: 0.25 }}>
+            <motion.div className="pointer-events-none absolute inset-x-0 z-20" animate={{ bottom: dockOpen && hasLesson ? 132 : 72 }} transition={{ duration: 0.25 }}>
               <Captions player={player} show={settings.captions} />
             </motion.div>
             {!needsStart && (
               <PlayerDock
-                visible={dock.visible}
+                visible={dockOpen}
                 player={player}
                 timeline={timeline}
                 speed={settings.speed}
@@ -287,9 +290,9 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
                 generating={s.generating}
                 hasLesson={hasLesson}
                 inputRef={askInput}
-                onHover={setOverDock}
+                onHover={(over, type) => (over ? reveal.enter() : reveal.leave(type))}
                 onFocusWithin={setDockFocus}
-                onWake={dock.wake}
+                onWake={reveal.wake}
                 onToggle={() => c?.engine.togglePlay()}
                 onPrev={() => c?.engine.prev()}
                 onNext={() => c?.engine.next()}
