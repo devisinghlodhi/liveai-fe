@@ -280,6 +280,104 @@ body::after {
   font-family: var(--font-caveat), var(--font-noto-deva), cursive;
 }
 
+
+/* ---- The teacher orb ------------------------------------------------------ */
+.orb {
+  --lvl: 0;
+  --spin: 14s;
+  position: relative;
+  flex-shrink: 0;
+  display: inline-block;
+  transform: scale(calc(1 + var(--lvl) * 0.22));
+  transition: transform 90ms linear, opacity var(--t-med);
+}
+.orb > span {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+.orb-glow {
+  inset: -45% !important;
+  background: radial-gradient(circle, color-mix(in srgb, var(--ai-2) 55%, transparent), color-mix(in srgb, var(--ai-1) 25%, transparent) 40%, transparent 68%);
+  filter: blur(6px);
+  opacity: calc(0.35 + var(--lvl) * 0.9);
+}
+.orb-body {
+  background: conic-gradient(from var(--angle), var(--ai-1), var(--ai-2), var(--ai-3), var(--ai-1));
+  animation: spin-angle var(--spin) linear infinite;
+  filter: saturate(130%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+.orb-core {
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.25) 22%, transparent 42%),
+    radial-gradient(circle at 60% 70%, rgba(8, 10, 20, 0.15), rgba(8, 10, 20, 0.55) 80%);
+  mix-blend-mode: soft-light;
+}
+.orb-ring {
+  inset: -3px !important;
+  border: 1.5px solid color-mix(in srgb, var(--ai-1) 70%, transparent);
+  opacity: 0;
+}
+.orb[data-state='idle'] { animation: orb-breathe 4.5s var(--ease-in-out) infinite; opacity: 0.9; }
+.orb[data-state='thinking'] { --spin: 1.8s; }
+.orb[data-state='thinking'] .orb-ring,
+.orb[data-state='buffering'] .orb-ring { animation: orb-ripple 1.6s var(--ease-out) infinite; }
+.orb[data-state='buffering'] { --spin: 3s; opacity: 0.85; }
+.orb[data-state='speaking'] { --spin: 6s; }
+.orb[data-state='listening'] .orb-body {
+  background: conic-gradient(from var(--angle), var(--accent), #ffb86b, #fb7185, var(--accent));
+}
+.orb[data-state='listening'] .orb-glow {
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 55%, transparent), transparent 68%);
+}
+.orb[data-state='listening'] .orb-ring { border-color: color-mix(in srgb, var(--accent) 80%, transparent); animation: orb-ripple 1.2s var(--ease-out) infinite; }
+.orb[data-state='offline'] { filter: grayscale(1); opacity: 0.5; }
+.orb[data-state='offline'] .orb-body { animation: none; }
+@keyframes orb-breathe {
+  0%, 100% { transform: scale(0.94); }
+  50% { transform: scale(1.03); }
+}
+@keyframes orb-ripple {
+  0% { transform: scale(1); opacity: 0.8; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+
+/* the board frame glows softly with the teacher's voice */
+.board-frame[data-voice='on'] {
+  box-shadow:
+    0 30px 70px -20px rgba(0, 0, 0, 0.7),
+    0 0 0 1px color-mix(in srgb, var(--ai-2) calc(18% + var(--lvl, 0) * 40%), transparent),
+    0 0 calc(30px + var(--lvl, 0) * 50px) -12px color-mix(in srgb, var(--ai-1) 45%, transparent);
+  transition: box-shadow 120ms linear;
+}
+
+/* the word being spoken in the captions */
+.caption-now {
+  color: #fff;
+  text-shadow: 0 0 14px color-mix(in srgb, var(--ai-1) 80%, transparent), 0 0 2px color-mix(in srgb, var(--ai-2) 90%, transparent);
+}
+
+/* a light sweeping over the board while the teacher prepares */
+.board-scan {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.board-scan::after {
+  content: '';
+  position: absolute;
+  inset: -10% -40%;
+  background: linear-gradient(100deg, transparent 40%, color-mix(in srgb, var(--ai-1) 9%, transparent) 48%, color-mix(in srgb, var(--ai-2) 12%, transparent) 52%, transparent 60%);
+  animation: board-scan 2.8s var(--ease-in-out) infinite;
+}
+@keyframes board-scan {
+  from { transform: translateX(-60%); }
+  to { transform: translateX(60%); }
+}
+
 /* ---- Board surfaces ----------------------------------------------------- */
 
 /* fine grain, shared by both themes (alpha comes from the theme) */
@@ -387,7 +485,11 @@ body::after {
   .skeleton,
   .text-shimmer,
   .glow-ring::before,
-  body::before { animation: none; }
+  .orb,
+  .orb-body,
+  .orb-ring,
+  .board-scan::after,
+  body::before { animation: none !important; }
   .spotlight,
   .btn-primary { transition: none; }
 }

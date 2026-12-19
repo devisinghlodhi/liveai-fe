@@ -18,6 +18,8 @@ import { CourseBar } from './course/CourseBar';
 import { CoursePanel } from './course/CoursePanel';
 import { NextClassCard } from './course/NextClassCard';
 import { StartGate } from './course/StartChoice';
+import { Orb, type OrbState } from './ui/orb';
+import { meterHub } from '@/lib/ui/meter';
 
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
 
@@ -46,6 +48,7 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
       : props;
     const c = new TutorController(); // starts with a clean classroom (no lesson or course left from last time)
     ctl.current = c;
+    meterHub.setSource((bars) => c.meter(bars));
     void c.init().then(async () => {
       // arriving from the home page counts as a click, so sound can usually start without another one
       const active = typeof navigator !== 'undefined' && navigator.userActivation?.hasBeenActive;
@@ -64,7 +67,10 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
       setOpening(!!(want.course || want.lesson));
       setReady(true);
     });
-    return () => c.dispose();
+    return () => {
+      meterHub.setSource(null);
+      c.dispose();
+    };
   }, [initialLesson, initialCourse, initialClass, initialSection, initialAsk, resume]);
   const [hideNext, setHideNext] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -139,6 +145,17 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
   const c = ctl.current;
   const hasLesson = timeline.items.length > 0;
   const status = player.status;
+  const orbState: OrbState = s.voice.active
+    ? 'listening'
+    : s.connection === 'offline' && s.source !== 'local'
+      ? 'offline'
+      : status === 'thinking'
+        ? 'thinking'
+        : status === 'buffering'
+          ? 'buffering'
+          : status === 'playing'
+            ? 'speaking'
+            : 'idle';
   // a click is needed only when the page was opened to play something and the browser still blocks sound
   const needsStart = ready && player.needsGesture && (!!pendingAsk || opening);
 
@@ -183,23 +200,23 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
       {s.openingClass?.startsWith('section:') && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[var(--board)]">
           <div className="font-hand flex items-center gap-3 text-[34px] text-[var(--ink-soft)]">
-            <span className="inline-block h-3 w-3 animate-bounce rounded-full bg-[var(--hl)]" />
-            <span className="inline-block h-3 w-3 animate-bounce rounded-full bg-[var(--hl)] [animation-delay:120ms]" />
-            <span className="inline-block h-3 w-3 animate-bounce rounded-full bg-[var(--hl)] [animation-delay:240ms]" />
-            <span className="ml-2">{t('Preparing the next section')}</span>
+            <Orb state="thinking" size={44} />
+            <span className="text-shimmer ml-2">{t('Preparing the next section')}</span>
           </div>
           <div className="font-hand text-[26px] text-[var(--ink-soft)]">{s.course?.sections.find((x) => `section:${x.id}` === s.openingClass)?.title}</div>
         </div>
       )}
       {status === 'thinking' && !showAside && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div className="font-hand flex items-center gap-3 text-[34px] text-[var(--ink-soft)]">
-            <span className="inline-block h-3 w-3 animate-bounce rounded-full bg-[var(--hl)]" />
-            <span className="inline-block h-3 w-3 animate-bounce rounded-full bg-[var(--hl)] [animation-delay:120ms]" />
-            <span className="inline-block h-3 w-3 animate-bounce rounded-full bg-[var(--hl)] [animation-delay:240ms]" />
-            <span className="ml-2">{player.thinkingSince && Date.now() - player.thinkingSince > 8000 ? t('Still thinking…') : t('Thinking')}</span>
-          </div>
-        </div>
+        <ThinkingState
+          empty={board.order.length === 0}
+          label={
+            player.thinkingSince && Date.now() - player.thinkingSince > 8000 && s.events.length === 0
+              ? t('Still thinking…')
+              : s.events.length === 0
+                ? t('Planning the lesson…')
+                : t('Preparing the voice…')
+          }
+        />
       )}
     </>
   );
@@ -211,6 +228,10 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
           <ArrowLeft size={16} /> {t('Home')}
         </Link>
         <div className="font-chalk text-3xl leading-none text-[var(--accent)]">AI Visual Tutor</div>
+        <span className="flex items-center gap-2 rounded-full border border-[var(--line)] bg-white/[0.03] py-1 pl-1.5 pr-3 text-xs">
+          <Orb state={orbState} size={18} />
+          <span className={orbState === 'idle' ? 'text-[var(--muted)]' : orbState === 'listening' ? 'text-[var(--accent)]' : 'text-ai font-medium'}>{t(ORB_LABEL[orbState])}</span>
+        </span>
         <StatusPill onMute={() => ctl.current?.toggleMute()} />
         {inClass && <CourseBar course={s.course!} classId={s.classId!} />}
         <div className="ml-auto flex items-center gap-1">
@@ -249,6 +270,8 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
               narrationOf={(id) => narrations.get(id) ?? ''}
               onSuggest={(t) => c?.ask(t)}
               overlay={overlay}
+              voice={status === 'playing' && !s.muted}
+              scanning={status === 'thinking' || !!s.openingClass}
             />
             <motion.div className="pointer-events-none absolute inset-x-0 z-20" animate={{ bottom: dock.visible && hasLesson ? 132 : 72 }} transition={{ duration: 0.25 }}>
               <Captions player={player} show={settings.captions} />
@@ -272,6 +295,7 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
                 onRestart={() => c?.engine.seek(0)}
                 onSpeed={(v) => c?.setSpeed(v)}
                 onMenu={setMenuOpen}
+                voiceState={orbState}
                 onCaptions={() => c?.updateSettings({ captions: !settings.captions })}
                 onCancel={() => c?.cancelGeneration()}
                 onStop={() => c?.engine.stop()}
@@ -326,6 +350,34 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
   );
 }
 
+const ORB_LABEL: Record<OrbState, string> = {
+  idle: 'Ready',
+  thinking: 'Thinking',
+  buffering: 'Preparing',
+  speaking: 'Speaking',
+  listening: 'Listening',
+  offline: 'Offline',
+};
+
+/** The teacher preparing: a big orb on an empty board, or a small glass chip over a board that has content. */
+function ThinkingState({ empty, label }: { empty: boolean; label: string }) {
+  if (empty)
+    return (
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-8">
+        <Orb state="thinking" size={120} />
+        <div className="text-shimmer font-hand text-[40px]">{label}</div>
+      </div>
+    );
+  return (
+    <div className="absolute inset-x-0 top-10 flex justify-center">
+      <div className="flex items-center gap-4 rounded-full border border-white/15 bg-black/50 py-3 pl-4 pr-7 backdrop-blur-md">
+        <Orb state="thinking" size={40} />
+        <span className="text-shimmer font-hand text-[30px]">{label}</span>
+      </div>
+    </div>
+  );
+}
+
 function EmptyBoard() {
   const t = useT();
   return (
@@ -341,7 +393,6 @@ function StatusPill({ onMute }: { onMute: () => void }) {
   const connection = useTutor((s) => s.connection);
   const ttsMode = useTutor((s) => s.ttsMode);
   const gen = useTutor((s) => s.gen);
-  const status = useTutor((s) => s.player.status);
   const source = useTutor((s) => s.source);
   const connected = connection === 'connected';
   const t = useT();
@@ -355,7 +406,6 @@ function StatusPill({ onMute }: { onMute: () => void }) {
         {muted ? <VolumeX size={12} /> : ttsMode === 'captions' ? <CaptionsIcon size={12} /> : <Volume2 size={12} />}
         {muted ? t('muted') : ttsMode === 'server' ? t('natural voice') : ttsMode === 'browser' ? t('browser voice') : t('captions only')}
       </button>
-      <span className="rounded-full bg-[var(--panel)] px-2 py-1">{t(status)}</span>
     </div>
   );
 }

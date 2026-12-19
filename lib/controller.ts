@@ -27,6 +27,7 @@ import {
   SPEED_MIN,
 } from '@liveai/protocol';
 import { fixtures, type FixtureId } from '@liveai/fixtures';
+import { MicMeter } from './audio/mic-meter';
 import { AudioOut, TtsQueue, type TtsConfig } from './audio/tts';
 import { API_URL, api, getToken } from './net/api';
 import { PlayerEngine } from './player/engine';
@@ -43,6 +44,13 @@ const set = useTutor.setState;
 /** Wires the player engine, TTS, voice input, the socket and the offline demo source. One per page. */
 export class TutorController {
   readonly audio = new AudioOut();
+  readonly mic = new MicMeter();
+
+  /** Who is speaking and how loud (0..1), with `bars` filled for the waveform: the learner while they hold to talk, else the teacher. */
+  meter(bars: Uint8Array): { who: 'learner' | 'teacher'; level: number } {
+    if (this.voice.isActive) return { who: 'learner', level: this.mic.meter(bars) };
+    return { who: 'teacher', level: this.audio.meter(bars) };
+  }
   readonly tts: TtsQueue;
   readonly engine: PlayerEngine;
   readonly voice: VoiceInput;
@@ -152,6 +160,7 @@ export class TutorController {
     // the player belongs to the classroom page: once it closes, nothing plays (see engine.dispose)
     this.engine.dispose();
     this.audio.close();
+    this.mic.stop();
   }
 
   private listen() {
@@ -421,7 +430,7 @@ export class TutorController {
     if (!this.voice.start()) {
       set((s) => ({ voice: { ...s.voice, active: false } }));
       this.engine.pttCancel();
-    }
+    } else void this.mic.start();
   }
 
   pttUp() {
@@ -433,6 +442,7 @@ export class TutorController {
   }
 
   private onTranscript(text: string, lowConfidence: boolean) {
+    this.mic.stop();
     set((s) => ({ voice: { ...s.voice, active: false, partial: '' } }));
     if (!text) {
       // nothing said: resume immediately, silently

@@ -9,6 +9,7 @@ import { StageContext, useStage, type StageCtx } from './context';
 import { ASIDE_INNER, slotRects, STAGE_H, STAGE_W, type Rect } from './layout';
 import { registry, StepBoundary } from './registry';
 import { RoughArrow, RoughShape } from './rough';
+import { meterHub } from '@/lib/ui/meter';
 
 export interface StageProps {
   board: BoardState;
@@ -23,6 +24,10 @@ export interface StageProps {
   overlay?: ReactNode;
   /** The lesson's language: board words (Recap, Side note …) follow it. */
   language?: string;
+  /** The teacher is speaking: the frame glows softly with the voice. */
+  voice?: boolean;
+  /** The teacher is preparing (thinking): a light sweeps over the board. */
+  scanning?: boolean;
 }
 
 /** Width of the frame around the board, in screen pixels. */
@@ -43,11 +48,16 @@ export function Stage(props: StageProps) {
     return () => ro.disconnect();
   }, []);
   const reduced = useReducedMotion() ?? false;
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!props.voice || reduced) return;
+    return meterHub.subscribe(() => frame.current?.style.setProperty('--lvl', meterHub.level.toFixed(3)));
+  }, [props.voice, reduced]);
   const ctx: StageCtx = { theme: props.theme, speed: props.speed, reducedMotion: reduced, instant: props.instant, focus: props.board.focus, onPoint: props.onPoint, words: boardWords(props.language) };
 
   return (
     <div ref={outer} className="relative flex h-full w-full items-center justify-center overflow-hidden">
-      <div className={`theme-${props.theme} board-frame relative shrink-0`} style={{ width: STAGE_W * scale + FRAME * 2, height: STAGE_H * scale + FRAME * 2 }}>
+      <div ref={frame} data-voice={props.voice ? 'on' : 'off'} className={`theme-${props.theme} board-frame relative shrink-0`} style={{ width: STAGE_W * scale + FRAME * 2, height: STAGE_H * scale + FRAME * 2 }}>
         <div className="board-surface absolute origin-top-left overflow-hidden" style={{ left: FRAME, top: FRAME, width: STAGE_W, height: STAGE_H, transform: `scale(${scale})`, borderRadius: 16 / scale }}>
           <StageContext.Provider value={ctx}>
             <Board {...props} />
@@ -62,6 +72,7 @@ export function Stage(props: StageProps) {
             </AnimatePresence>
           </StageContext.Provider>
           {props.buffering && <BufferingShimmer />}
+          {props.scanning && !reduced && <div className="board-scan" />}
           {props.overlay}
         </div>
       </div>

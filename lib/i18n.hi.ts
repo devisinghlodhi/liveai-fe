@@ -1,5 +1,12 @@
 /** Hindi app text, keyed by the English text (see lib/i18n.ts). */
 export const HI: Record<string, string> = {
+  "Offline": "ऑफ़लाइन",
+  "Listening": "सुन रहे हैं",
+  "Speaking": "बोल रहे हैं",
+  "Preparing": "तैयारी",
+  "Ready": "तैयार",
+  "Preparing the voice…": "आवाज़ तैयार हो रही है…",
+  "Planning the lesson…": "पाठ की योजना बन रही है…",
   "Normal": "सामान्य",
   "Playback speed": "चलाने की गति",
   "Hindi with English words, best for technical topics": "हिन्दी के साथ English शब्द, तकनीकी विषयों के लिए सबसे अच्छा",

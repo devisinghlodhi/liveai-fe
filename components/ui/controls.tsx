@@ -39,9 +39,13 @@ export function Captions({ player, show }: { player: EngineSnapshot; show: boole
   const current = Math.floor(progress * words.length);
   return (
     <div className="flex justify-center px-6" aria-live="polite" aria-atomic="true">
-      <p className="max-w-4xl rounded-xl bg-black/60 px-4 py-1.5 text-center text-lg leading-snug backdrop-blur-sm">
+      <p className="max-w-4xl rounded-2xl border border-white/10 bg-black/55 px-5 py-2 text-center text-lg leading-snug shadow-[0_10px_40px_-12px_rgba(0,0,0,0.8)] backdrop-blur-md">
         {words.map((w, i) => (
-          <span key={i} className={i === current && active ? 'text-[var(--accent)]' : i < current || !active ? 'text-white' : 'text-white/55'}>
+          // karaoke: said words are bright, the word being said glows, the rest waits dimmed
+          <span
+            key={i}
+            className={`transition-colors duration-150 ${i === current && active ? 'caption-now' : i < current || !active ? 'text-white' : 'text-white/45'}`}
+          >
             {w}{' '}
           </span>
         ))}

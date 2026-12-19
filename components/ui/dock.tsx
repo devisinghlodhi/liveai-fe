@@ -6,6 +6,8 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefO
 import type { Timeline } from '@liveai/protocol';
 import type { EngineSnapshot } from '@/lib/player/engine';
 import { InputBar, Scrubber } from './controls';
+import { Orb, type OrbState } from './orb';
+import { Waveform } from './waveform';
 import { useT } from '@/lib/i18n';
 
 /** Playback speeds offered in the speed menu (the keyboard + / − steps by 0.25 within the same range). */
@@ -158,6 +160,8 @@ export interface DockProps {
   onNext: () => void;
   onRestart: () => void;
   onSpeed: (speed: number) => void;
+  /** What the voice is doing: the orb and waveform in the dock follow it. */
+  voiceState: OrbState;
   /** A menu in the dock opened or closed (the dock stays up while one is open). */
   onMenu: (open: boolean) => void;
   onCaptions: () => void;
@@ -200,7 +204,7 @@ export function PlayerDock(p: DockProps) {
       <AnimatePresence>
         {!full && items > 0 && (
           <motion.div key="line" className="pointer-events-none absolute inset-x-3 bottom-0 z-20 h-[3px] overflow-hidden rounded-full bg-white/10" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <div className="h-full bg-[var(--accent)] transition-[width] duration-500" style={{ width: `${Math.min(100, ((current + 1) / items) * 100)}%` }} />
+            <div className="h-full bg-[image:var(--ai-grad)] shadow-[0_0_12px_var(--ai-1)] transition-[width] duration-500" style={{ width: `${Math.min(100, ((current + 1) / items) * 100)}%` }} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -219,7 +223,7 @@ export function PlayerDock(p: DockProps) {
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) p.onFocusWithin(false);
           }}
-          className={`pointer-events-auto border border-white/10 bg-[color-mix(in_srgb,var(--panel)_82%,transparent)] shadow-[0_12px_40px_rgba(0,0,0,0.45)] backdrop-blur-xl ${full ? 'w-full max-w-[760px] rounded-2xl p-2' : 'rounded-full p-1.5'}`}
+          className={`glass pointer-events-auto ${full ? 'w-full max-w-[760px] rounded-2xl p-2' : 'rounded-full p-1.5'}`}
           style={{ borderRadius: full ? 16 : 999 }}
         >
           <AnimatePresence initial={false}>
@@ -242,6 +246,12 @@ export function PlayerDock(p: DockProps) {
               </button>
             )}
             {playBtn}
+            {(p.voiceState === 'speaking' || p.voiceState === 'listening' || p.voiceState === 'thinking' || p.voiceState === 'buffering') && (
+              <span className="flex shrink-0 items-center gap-2 px-1.5" title={p.voiceState === 'listening' ? t('Listening') : t('Speaking')}>
+                <Orb state={p.voiceState} size={16} />
+                <Waveform width={full ? 56 : 64} height={22} bars={full ? 12 : 14} />
+              </span>
+            )}
             {full && (
               <>
                 <button className={btn} onClick={p.onNext} disabled={!p.hasLesson} aria-label={t('Next step (L)')} title={t('Next step (L)')}>
