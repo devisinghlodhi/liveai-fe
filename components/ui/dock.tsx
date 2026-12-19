@@ -5,6 +5,7 @@ import { Captions as CaptionsIcon, Check, ChevronLeft, ChevronRight, Loader2, Pa
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type { Timeline } from '@liveai/protocol';
 import type { EngineSnapshot } from '@/lib/player/engine';
+import { lessonFraction } from '@/lib/player/progress';
 import { AskField, KeyboardButton, MicButton, Scrubber, useAsk } from './controls';
 import { Orb, type OrbState } from './orb';
 import { Waveform } from './waveform';
@@ -210,6 +211,32 @@ export interface DockProps {
   onPttUp: () => void;
 }
 
+/**
+ * The thin progress line: time-based (see lib/player/progress.ts), moving every frame while the teacher speaks.
+ * It never moves back on its own: when the estimate of what's left grows (the lesson is still being written),
+ * it waits for playback to catch up. Only going back (seek, restart) moves it back.
+ */
+function ProgressLine({ timeline, player }: { timeline: Timeline; player: EngineSnapshot }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const shown = useRef(0);
+  const lastIndex = useRef(-1);
+  useEffect(() => {
+    const pos = player.track === 'main' ? player.pos : (player.mainPos ?? { index: 0, chunk: -1 });
+    const live = player.track === 'main' && player.status === 'playing';
+    let raf = 0;
+    const tick = () => {
+      const f = player.finished ? 1 : lessonFraction(timeline, pos, player.caption, Date.now(), live);
+      shown.current = pos.index < lastIndex.current ? f : Math.max(shown.current, f);
+      lastIndex.current = pos.index;
+      bar.current?.style.setProperty('--p', String(shown.current));
+      if (live) raf = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, [timeline, player]);
+  return <div ref={bar} className="h-full origin-left bg-[image:var(--ai-grad)] shadow-[0_0_12px_var(--ai-1)] transition-transform duration-300 ease-out [transform:scaleX(var(--p,0))]" />;
+}
+
 /** The floating player: a small pill (play, mic, type) while watching, the full controls on demand. */
 export function PlayerDock(p: DockProps) {
   const t = useT();
@@ -285,7 +312,7 @@ export function PlayerDock(p: DockProps) {
       <AnimatePresence>
         {!full && items > 0 && (
           <motion.div key="line" className="pointer-events-none absolute inset-x-3 bottom-0 z-20 h-[3px] overflow-hidden rounded-full bg-white/10" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <div className="h-full bg-[image:var(--ai-grad)] shadow-[0_0_12px_var(--ai-1)] transition-[width] duration-500" style={{ width: `${Math.min(100, ((current + 1) / items) * 100)}%` }} />
+            <ProgressLine timeline={p.timeline} player={p.player} />
           </motion.div>
         )}
       </AnimatePresence>
