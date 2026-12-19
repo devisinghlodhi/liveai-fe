@@ -1,7 +1,8 @@
 'use client';
 
 import { useT } from '@/lib/i18n';
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
+import { motion } from 'motion/react';
 import { stripCues, type Timeline } from '@liveai/protocol';
 import type { EngineSnapshot } from '@/lib/player/engine';
 import type { BoardState } from '@/lib/board';
@@ -15,14 +16,16 @@ export function SidePanel({ timeline, player, onSeek, course }: { timeline: Time
   const current = player.track === 'main' ? player.pos.index : (player.mainPos?.index ?? 0);
   const firstOfScene = new Map<string, number>();
   timeline.items.forEach((it, i) => it.kind === 'step' && it.scene && !firstOfScene.has(it.scene.id) && firstOfScene.set(it.scene.id, i));
+  const pill = useId();
   const tabBtn = (t: NonNullable<typeof picked>, label: string) => (
-    <button onClick={() => setTab(t)} className={`rounded-md px-3 py-1.5 text-sm ${tab === t ? 'bg-[var(--panel-2)] text-[var(--text)]' : 'text-[var(--muted)] hover:text-[var(--text)]'}`}>
-      {label}
+    <button onClick={() => setTab(t)} className={`relative rounded-lg px-3 py-1.5 text-sm transition-colors ${tab === t ? 'text-[var(--text)]' : 'text-[var(--muted)] hover:text-[var(--text)]'}`}>
+      {tab === t && <motion.span layoutId={pill} className="absolute inset-0 rounded-lg border border-[var(--line)] bg-white/[0.07]" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+      <span className="relative">{label}</span>
     </button>
   );
   return (
     <aside className="flex h-full min-h-0 flex-col rounded-2xl glass">
-      <div className="flex gap-1 border-b border-[var(--line)] p-2">
+      <div className="flex gap-1 border-b border-[var(--line)] p-2" role="tablist">
         {course && tabBtn('course', t('Course'))}
         {tabBtn('outline', t('Outline'))}
         {tabBtn('transcript', t('Transcript'))}
@@ -33,14 +36,31 @@ export function SidePanel({ timeline, player, onSeek, course }: { timeline: Time
           (timeline.start ? (
             <div className="flex flex-col gap-3">
               <div className="text-base font-semibold">{timeline.start.title}</div>
-              <ol className="flex flex-col gap-1">
+              {/* a timeline: done steps are filled, the current one glows, the rail fills as the lesson goes */}
+              <ol className="relative flex flex-col">
                 {timeline.scenes.map((sc, i) => {
                   const idx = firstOfScene.get(sc.id);
-                  const active = idx !== undefined && current >= idx && (timeline.scenes[i + 1] ? current < (firstOfScene.get(timeline.scenes[i + 1].id) ?? Infinity) : true);
+                  const nextIdx = timeline.scenes[i + 1] ? (firstOfScene.get(timeline.scenes[i + 1].id) ?? Infinity) : Infinity;
+                  const active = idx !== undefined && current >= idx && current < nextIdx;
+                  const done = idx !== undefined && current >= nextIdx;
+                  const last = i === timeline.scenes.length - 1;
                   return (
-                    <li key={sc.id}>
-                      <button disabled={idx === undefined} onClick={() => idx !== undefined && onSeek(idx)} className={`w-full rounded-lg px-3 py-2 text-left ${active ? 'bg-[var(--panel-2)] text-[var(--accent)]' : 'text-[var(--text)] hover:bg-[var(--panel-2)]'}`}>
-                        <span className="mr-2 text-[var(--muted)]">{i + 1}.</span>
+                    <li key={sc.id} className="relative pl-7">
+                      {!last && (
+                        <span className="absolute left-[9px] top-6 h-[calc(100%-12px)] w-px bg-[var(--line)]">
+                          <span className="block w-px bg-[image:var(--ai-grad)] transition-[height] duration-500" style={{ height: done ? '100%' : '0%' }} />
+                        </span>
+                      )}
+                      <span
+                        className={`absolute left-[4px] top-[13px] h-[11px] w-[11px] rounded-full border transition-all duration-300 ${
+                          active ? 'scale-110 border-transparent bg-[image:var(--ai-grad)] shadow-[0_0_12px_var(--ai-1)]' : done ? 'border-transparent bg-[color-mix(in_srgb,var(--ai-2)_70%,transparent)]' : 'border-[var(--line-strong)] bg-transparent'
+                        }`}
+                      />
+                      <button
+                        disabled={idx === undefined}
+                        onClick={() => idx !== undefined && onSeek(idx)}
+                        className={`w-full rounded-lg px-2.5 py-2 text-left transition-colors ${active ? 'bg-white/[0.06] font-medium text-[var(--text)]' : done ? 'text-[var(--muted)] hover:text-[var(--text)]' : 'text-[var(--text)]/80 hover:bg-white/[0.04]'}`}
+                      >
                         {sc.title ?? sc.id}
                       </button>
                     </li>

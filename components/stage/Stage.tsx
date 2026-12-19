@@ -85,7 +85,19 @@ function Board(props: StageProps) {
   const reduced = useReducedMotion();
   return (
     <motion.div className="absolute inset-0" animate={{ opacity: props.aside ? 0.45 : 1, filter: props.aside ? 'blur(1px)' : 'blur(0px)' }} transition={{ duration: 0.3 }}>
-      <BoardContent board={board} area={{ x: 0, y: 0, w: STAGE_W, h: STAGE_H }} narrationOf={props.narrationOf} />
+      {/* each scene fades in and out softly (seeking jumps without it) */}
+      <AnimatePresence initial={false}>
+        <motion.div
+          key={board.sceneId ?? 'none'}
+          className="absolute inset-0"
+          initial={reduced || props.instant ? false : { opacity: 0, scale: 0.985, filter: 'blur(6px)' }}
+          animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+          exit={reduced || props.instant ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, scale: 1.01, filter: 'blur(8px)' }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <BoardContent board={board} area={{ x: 0, y: 0, w: STAGE_W, h: STAGE_H }} narrationOf={props.narrationOf} />
+        </motion.div>
+      </AnimatePresence>
       <AnimatePresence>
         {board.agenda && !board.sceneId && <Agenda key="agenda" title={board.agenda.title} outline={board.agenda.outline} />}
       </AnimatePresence>

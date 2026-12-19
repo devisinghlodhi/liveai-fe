@@ -1,6 +1,6 @@
 'use client';
 
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Keyboard,
   Mic,
@@ -190,13 +190,22 @@ export function CheckCard({ check, result, language, onAnswer, onSkip }: { check
   const w = boardWords(language);
   const c = check.check;
   return (
-    <motion.div className="absolute inset-x-0 bottom-[190px] mx-auto w-[980px] rounded-2xl border-2 border-[var(--c1)] bg-[color-mix(in_srgb,var(--board)_94%,black)] p-8 text-[var(--ink)] shadow-2xl" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}>
+    <motion.div
+      className={`absolute inset-x-0 bottom-[190px] mx-auto w-[980px] rounded-3xl border-2 bg-[color-mix(in_srgb,var(--board)_92%,black)] p-8 text-[var(--ink)] shadow-2xl backdrop-blur-md transition-[border-color,box-shadow] duration-500 ${
+        result ? (result.correct ? 'border-[var(--c3)] shadow-[0_0_60px_-10px_var(--c3)]' : 'border-[var(--c2)]') : 'border-[color-mix(in_srgb,var(--c1)_70%,transparent)] shadow-[0_0_50px_-18px_var(--c1)]'
+      }`}
+      initial={{ y: 40, opacity: 0, scale: 0.98 }}
+      animate={result && !result.correct ? { y: 0, opacity: 1, scale: 1, x: [0, -14, 12, -8, 5, 0] } : { y: 0, opacity: 1, scale: 1, x: 0 }}
+      exit={{ y: 40, opacity: 0, scale: 0.98 }}
+      transition={{ type: 'spring', stiffness: 380, damping: 30, x: { duration: 0.45 } }}
+    >
+      {result?.correct && <Sparkles />}
       <div className="font-chalk mb-1 text-[30px] text-[var(--c1)]">{w.quickCheck}</div>
       <div className="font-hand mb-5 text-[36px] leading-tight">{c.question}</div>
       {!result ? (
         <div className="flex flex-wrap items-center gap-3">
           {c.options?.map((o, i) => (
-            <button key={o} onClick={() => onAnswer(o)} className="font-hand rounded-xl border-2 border-[var(--card-edge)] px-6 py-3 text-[28px] hover:border-[var(--hl)] hover:text-[var(--hl)]">
+            <button key={o} onClick={() => onAnswer(o)} className="font-hand rounded-2xl border-2 border-[var(--card-edge)] px-6 py-3 text-[28px] transition duration-200 hover:-translate-y-0.5 hover:border-[var(--hl)] hover:text-[var(--hl)] hover:shadow-[0_8px_30px_-10px_var(--hl)]">
               <span className="mr-2 opacity-60">{i + 1}.</span>
               {o}
             </button>
@@ -225,6 +234,31 @@ export function CheckCard({ check, result, language, onAnswer, onSkip }: { check
   );
 }
 
+/** A small burst of light points for a correct answer. */
+function Sparkles() {
+  const reduce = useReducedMotion();
+  if (reduce) return null;
+  const pts = Array.from({ length: 14 }, (_, i) => {
+    const a = (i / 14) * Math.PI * 2;
+    const d = 140 + (i % 3) * 40;
+    return { x: Math.cos(a) * d, y: Math.sin(a) * d * 0.55, s: 6 + (i % 4) * 3, c: ['var(--c3)', 'var(--hl)', 'var(--c1)', 'var(--c5)'][i % 4] };
+  });
+  return (
+    <div className="pointer-events-none absolute left-1/2 top-1/2" aria-hidden>
+      {pts.map((p, i) => (
+        <motion.span
+          key={i}
+          className="absolute rounded-full"
+          style={{ width: p.s, height: p.s, background: p.c, boxShadow: `0 0 12px ${p.c}` }}
+          initial={{ x: 0, y: 0, opacity: 1, scale: 0.4 }}
+          animate={{ x: p.x, y: p.y, opacity: 0, scale: 1 }}
+          transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1], delay: (i % 5) * 0.02 }}
+        />
+      ))}
+    </div>
+  );
+}
+
 /* ----------------------------------------------------------------- notices */
 
 export function Notices() {
@@ -236,11 +270,14 @@ export function Notices() {
         {notices.map((n: Notice) => (
           <motion.div
             key={n.id}
-            initial={{ opacity: 0, x: 30 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 30 }}
-            className={`pointer-events-auto flex items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-xl ${n.tone === 'error' ? 'border-red-500/40 bg-red-950/90' : n.tone === 'warn' ? 'border-amber-500/40 bg-amber-950/90' : 'border-[var(--line)] bg-[var(--panel)]'}`}
+            layout
+            initial={{ opacity: 0, x: 30, scale: 0.96 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={{ opacity: 0, x: 30, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+            className="glass pointer-events-auto relative flex items-start gap-3 overflow-hidden rounded-2xl py-3 pl-5 pr-4 text-sm"
           >
+            <span className={`absolute inset-y-0 left-0 w-1 ${n.tone === 'error' ? 'bg-red-400 shadow-[0_0_14px_#f87171]' : n.tone === 'warn' ? 'bg-amber-300 shadow-[0_0_14px_#fcd34d]' : 'bg-[image:var(--ai-grad)] shadow-[0_0_14px_var(--ai-1)]'}`} />
             <span className="flex-1">{n.text}</span>
             {n.action && (
               <button

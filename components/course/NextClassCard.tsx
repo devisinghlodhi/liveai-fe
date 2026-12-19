@@ -15,10 +15,11 @@ export function NextClassCard({ course, classId, onOpen, onOpenSection, onClose 
   return (
     <motion.div
       key="next-class"
-      className="absolute bottom-[190px] right-6 z-10 w-[25rem] max-w-[calc(100%-3rem)] rounded-2xl glass/95 p-5 text-[var(--text)] shadow-2xl backdrop-blur"
-      initial={{ opacity: 0, y: 24, scale: 0.97 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 12 }}
+      className="absolute bottom-[190px] right-6 z-10 w-[25rem] max-w-[calc(100%-3rem)] rounded-2xl glass p-5 text-[var(--text)]"
+      initial={{ opacity: 0, x: 40, scale: 0.97 }}
+      animate={{ opacity: 1, x: 0, scale: 1 }}
+      exit={{ opacity: 0, x: 24 }}
+      transition={{ type: 'spring', stiffness: 360, damping: 32 }}
     >
       <div className="mb-3 flex items-center gap-2 text-sm text-emerald-300">
         {next || nextSection ? <PartyPopper size={16} /> : <Trophy size={16} />}
@@ -36,7 +37,7 @@ export function NextClassCard({ course, classId, onOpen, onOpenSection, onClose 
           <div className="mt-1 text-lg font-semibold leading-snug">{next.title}</div>
           {next.objectives.length > 0 && <div className="mt-1 line-clamp-2 text-sm text-[var(--muted)]">{next.objectives.join(' · ')}</div>}
           <div className="mt-4 flex items-center gap-2">
-            <button onClick={() => onOpen(next.id)} className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2 font-semibold text-black hover:brightness-110">
+            <button onClick={() => onOpen(next.id)} className="btn-primary px-4 py-2">
               {t('Next class')} <ArrowRight size={16} />
             </button>
             <span className="text-xs text-[var(--muted)]">{next.state === 'ready' || next.state === 'generating' ? t('Ready to start') : `~${t('{n} min', { n: next.minutes })}`}</span>
@@ -51,7 +52,7 @@ export function NextClassCard({ course, classId, onOpen, onOpenSection, onClose 
           <div className="mt-1 text-lg font-semibold leading-snug">{nextSection.title}</div>
           {nextSection.summary && <div className="mt-1 line-clamp-2 text-sm text-[var(--muted)]">{nextSection.summary}</div>}
           <div className="mt-4 flex items-center gap-2">
-            <button onClick={() => onOpenSection(nextSection.id)} className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2 font-semibold text-black hover:brightness-110">
+            <button onClick={() => onOpenSection(nextSection.id)} className="btn-primary px-4 py-2">
               {t('Start section')} <ArrowRight size={16} />
             </button>
             <span className="text-xs text-[var(--muted)]">{nextSection.state === 'planning' ? t('Being prepared…') : t('Its classes are written first (a few seconds)')}</span>

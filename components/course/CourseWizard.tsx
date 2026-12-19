@@ -461,7 +461,7 @@ export default function CourseWizard() {
           </div>
 
           {detail && !refused && detail.classes.length > 0 && !busy(plan.status) && (
-            <div className="sticky bottom-4 flex flex-wrap items-center gap-3 rounded-2xl glass/95 p-4 shadow-2xl backdrop-blur">
+            <div className="sticky bottom-4 flex flex-wrap items-center gap-3 rounded-2xl glass p-4 shadow-2xl backdrop-blur">
               <input className={`${inputCls} min-w-[16rem] flex-1`} placeholder={t('Not quite right? e.g. more practical, less theory, add testing')} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
               <button className={btnCls} onClick={() => void startPlan('regenerate')}>
                 <RefreshCw size={14} /> {t('Regenerate plan')}

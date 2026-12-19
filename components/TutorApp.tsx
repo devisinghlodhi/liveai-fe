@@ -182,9 +182,10 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
       <AnimatePresence>{player.check && status === 'checking' && c && <CheckCard key="check" check={player.check} result={player.checkResult} language={timeline.start?.language ?? settings.language} onAnswer={(a) => c.engine.answerCheck(a)} onSkip={() => c.engine.skipCheck()} />}</AnimatePresence>
       <AnimatePresence>
         {status === 'resumePrompt' && c && (
-          <motion.div key="resume" className="absolute bottom-[190px] left-10 flex items-center gap-4 rounded-2xl bg-black/60 px-6 py-4 text-[24px] text-white" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+          <motion.div key="resume" className="absolute bottom-[190px] left-10 flex items-center gap-4 rounded-3xl border border-white/15 bg-black/55 px-6 py-4 text-[24px] text-white backdrop-blur-md" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+            <Orb state="idle" size={34} live={false} />
             <span className="font-hand">{t('Shall we continue?')}</span>
-            <button className="rounded-xl bg-[var(--hl)] px-5 py-2 font-semibold text-black" onClick={() => c.engine.continueLesson()}>
+            <button className="btn-primary px-5 py-2" onClick={() => c.engine.continueLesson()}>
               {t('Continue')}
             </button>
             <span className="text-[16px] text-white/60">{t('or ask another question')}</span>
@@ -223,7 +224,7 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
 
   return (
     <div className="flex h-dvh flex-col gap-3 p-3">
-      <header className="flex items-center gap-3 px-1">
+      <header className="flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-white/[0.025] px-2 py-1.5 backdrop-blur-md">
         <Link href="/" className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-[var(--muted)] hover:bg-[var(--panel-2)] hover:text-[var(--text)]" title={t('Back to the home page')}>
           <ArrowLeft size={16} /> {t('Home')}
         </Link>
