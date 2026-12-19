@@ -6,6 +6,7 @@ import type { ComponentViewProps } from './context';
 import { AnalogyView, BulletsView, CompareView, IconView, NoteView, TitleView } from './parts/basic';
 import { DiagramView, SequenceView } from './parts/diagram';
 import { ChartView, CodeView, HtmlView, MathView, TimelineView } from './parts/rich';
+import { ImageView } from './parts/image';
 
 /** Component registry: `c` -> props schema + view. Cue handling is in the board reducer. */
 export const registry: Record<ComponentName, { schema: (typeof componentSchemas)[ComponentName]; View: ComponentType<ComponentViewProps> }> = {
@@ -22,6 +23,7 @@ export const registry: Record<ComponentName, { schema: (typeof componentSchemas)
   note: { schema: componentSchemas.note, View: NoteView },
   html: { schema: componentSchemas.html, View: HtmlView },
   icon: { schema: componentSchemas.icon, View: IconView },
+  image: { schema: componentSchemas.image, View: ImageView },
 };
 
 /** Per-step error boundary: a rendering exception shows the narration as a note and playback continues. */

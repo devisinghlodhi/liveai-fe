@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { buildTimeline, dedupeBySeq } from '@liveai/protocol';
+import { buildTimeline, dedupeBySeq, StreamProcessor } from '@liveai/protocol';
 import { api } from '@/lib/net/api';
 import { boardOptions, BoardTracker, type BoardState } from '@/lib/board';
 import { Stage } from '../stage/Stage';
@@ -30,7 +30,7 @@ const BATCH = 10;
 const SETTLE_MS = 3400;
 
 /**
- * Query: ?lesson=<id> audits one lesson; ?hold=1 just shows its scenes; ?flow=0 and ?fit=0 switch the new board behaviour off, to compare against the old one.
+ * Query: ?lesson=<id> audits one lesson; ?sample=image shows hand-written picture scenes; ?hold=1 just shows its scenes; ?flow=0 and ?fit=0 switch the new board behaviour off, to compare against the old one.
  * Results go to window.__audit and a <pre id="audit-result"> (read by scripts/audit-boards.sh).
  */
 export default function AuditView() {
@@ -46,6 +46,32 @@ export default function AuditView() {
     boardOptions.flow = q.get('flow') !== '0';
     boardOptions.fit = q.get('fit') !== '0';
     const only = q.get('lesson');
+    if (q.get('sample') === 'image') {
+      // hand-written scenes (no AI): a picture alone, beside points, and one with no match (icon fallback)
+      const step = (id: string, scene: string, c: string, props: object) => JSON.stringify({ t: 'step', id, scene, c, props, narration: 'Look.' });
+      const lines = [
+        '{"t":"intent","kind":"lesson","topic":"x"}',
+        '{"t":"lesson_start","title":"Sample","level":"beginner","outline":["a","b","c"],"language":"en"}',
+        '{"t":"scene","id":"s1","layout":"board","title":"The Taj Mahal","clear":true}',
+        step('a', 's1', 'image', { query: 'Taj Mahal', caption: 'White marble, built 1632–1653', icon: 'landmark' }),
+        '{"t":"scene","id":"s2","layout":"board","title":"Honeybees","clear":true}',
+        step('b', 's2', 'image', { query: 'honeybee on a flower', caption: 'A worker bee collecting nectar', icon: 'flower' }),
+        step('c', 's2', 'bullets', { items: [{ id: 'i1', text: 'Collects nectar and pollen' }, { id: 'i2', text: 'Pollinates crops' }, { id: 'i3', text: 'Lives in a colony' }] }),
+        '{"t":"scene","id":"s3","layout":"board","title":"No match","clear":true}',
+        step('d', 's3', 'image', { query: 'qwzxv nonsense plorg', caption: 'The icon stands in', icon: 'rocket' }),
+        '{"t":"lesson_end","summary":["a"],"next":[]}',
+      ];
+      const p = new StreamProcessor({ lessonId: 'sample' });
+      const items = buildTimeline([...p.push(lines.join('\n') + '\n'), ...p.end()]).items;
+      const tracker = new BoardTracker();
+      const out: Frame[] = [];
+      items.forEach((it, i) => {
+        const next = items[i + 1];
+        if (it.kind === 'step' && (!next || next.kind !== 'step' || next.sceneStart)) out.push({ lesson: 'sample', title: 'Sample', scene: it.step.scene, board: tracker.before(items, i + 1) });
+      });
+      setFrames(out);
+      return;
+    }
     void (async () => {
       const lessons = (await api.lessons()).filter((l) => !only || l.id === only);
       const out: Frame[] = [];
@@ -131,6 +157,7 @@ export default function AuditView() {
             y0 = Math.min(y0, r.top);
             x1 = Math.max(x1, r.right);
             y1 = Math.max(y1, r.bottom);
+            if (node.closest('[data-credit]')) continue; // picture credits are small on purpose
             const hasText = [...node.childNodes].some((c) => c.nodeType === 3 && c.textContent!.trim());
             // computed sizes are in board pixels (the stage scales the whole board with a transform); the fit scales on top
             if (hasText && getComputedStyle(node).visibility !== 'hidden') minFont = Math.min(minFont, parseFloat(getComputedStyle(node).fontSize) * fit);

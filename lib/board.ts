@@ -105,7 +105,7 @@ export const isFlow = (layout: Layout) => boardOptions.flow && FLOW_LAYOUTS.has(
 /** At most this many items stay up in a flowing scene; the oldest leaves when another arrives. */
 export const FLOW_MAX = 3;
 /** Components that hold one idea at a time: a new one replaces the old instead of joining it. */
-const REPLACE_KINDS: ReadonlySet<ComponentName> = new Set(['title', 'note', 'analogy', 'code', 'chart', 'math', 'icon', 'html']);
+const REPLACE_KINDS: ReadonlySet<ComponentName> = new Set(['title', 'note', 'analogy', 'code', 'chart', 'math', 'icon', 'html', 'image']);
 
 /**
  * Where a step goes in a flowing scene. The same kind of component sharing ids with one on the board is that

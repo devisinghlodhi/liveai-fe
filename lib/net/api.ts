@@ -1,4 +1,4 @@
-import type { ClassPatch, CourseClassInfo, CourseDetail, CourseSummary, FocusSuggestions, LessonEvent, LessonSummary, ProviderHealth, Settings, SettingsPatch } from '@liveai/protocol';
+import type { BoardImage, ClassPatch, CourseClassInfo, CourseDetail, CourseSummary, FocusSuggestions, LessonEvent, LessonSummary, ProviderHealth, Settings, SettingsPatch } from '@liveai/protocol';
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://127.0.0.1:4000';
 
@@ -47,7 +47,20 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (ct.includes('json') ? res.json() : res.arrayBuffer()) as Promise<T>;
 }
 
+const imageCache = new Map<string, Promise<BoardImage | null>>();
+
 export const api = {
+  /** A freely licensed picture for a board search phrase (found once on the server, then cached). */
+  resolveImage: (q: string) => {
+    const key = q.trim().toLowerCase();
+    let p = imageCache.get(key);
+    if (!p) {
+      p = req<{ image: BoardImage | null }>(`/images/resolve?q=${encodeURIComponent(q)}`).then((r) => r.image, () => null);
+      imageCache.set(key, p);
+    }
+    return p;
+  },
+  imageUrl: (file: string) => `${API_URL}/images/file/${encodeURIComponent(file)}`,
   health: () => req<{ ok: boolean; version: string }>('/health'),
   lessons: () => req<LessonSummary[]>('/lessons'),
   lesson: (id: string) => req<{ lesson: LessonSummary; events: LessonEvent[] }>(`/lessons/${encodeURIComponent(id)}`),
