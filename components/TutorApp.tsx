@@ -2,12 +2,13 @@
 
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
-import { BookOpen, Settings as SettingsIcon, Wifi, WifiOff, Volume2, VolumeX, Captions as CaptionsIcon, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { ArrowLeft, BookOpen, Settings as SettingsIcon, Wifi, WifiOff, Volume2, VolumeX, Captions as CaptionsIcon, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { StepItem } from '@liveai/protocol';
 import { BoardTracker, emptyBoard, type BoardState } from '@/lib/board';
 import { TutorController } from '@/lib/controller';
 import { useTutor } from '@/lib/store';
+import { setUiLanguage, useT } from '@/lib/i18n';
 import { Stage } from './stage/Stage';
 import { Captions, CheckCard, Notices } from './ui/controls';
 import { PlayerDock, useAutoHide } from './ui/dock';
@@ -16,30 +17,46 @@ import { LanguageSwitch } from './ui/LanguageSwitch';
 import { CourseBar } from './course/CourseBar';
 import { CoursePanel } from './course/CoursePanel';
 import { NextClassCard } from './course/NextClassCard';
-import { StartChoice } from './course/StartChoice';
+import { StartGate } from './course/StartChoice';
 
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
 
-export default function TutorApp({ initialLesson, initialCourse, initialClass, initialSection, resume, debug }: { initialLesson?: string; initialCourse?: string; initialClass?: string; initialSection?: string; resume?: boolean; debug?: boolean }) {
+export default function TutorApp({ initialLesson, initialCourse, initialClass, initialSection, initialAsk, resume, debug }: { initialLesson?: string; initialCourse?: string; initialClass?: string; initialSection?: string; initialAsk?: string; resume?: boolean; debug?: boolean }) {
   const ctl = useRef<TutorController | null>(null);
   const focusAsk = useRef<(() => void) | null>(null);
   const [ready, setReady] = useState(false);
+  const [pendingAsk, setPendingAsk] = useState<string | null>(null);
   const [panel, setPanel] = useState(true);
   const s = useTutor();
   const { player, timeline, settings } = s;
+  const t = useT();
+  // the app language comes with the server settings once they load
+  useEffect(() => setUiLanguage(settings.uiLanguage), [settings.uiLanguage]);
 
   useEffect(() => {
     const c = new TutorController();
     ctl.current = c;
-    void c.init().then(() => {
-      setReady(true);
+    void c.init().then(async () => {
+      // arriving from the home page counts as a click, so sound can usually start without another one
+      const active = typeof navigator !== 'undefined' && navigator.userActivation?.hasBeenActive;
+      const unlocked = active ? await Promise.race([c.engine.unlock(), new Promise<boolean>((r) => setTimeout(() => r(false), 800))]) : false;
+      if (c !== ctl.current || c.isDisposed) return;
       if (initialCourse && initialSection) void c.openSection(initialCourse, initialSection);
       else if (initialCourse) void c.openClass(initialCourse, initialClass || undefined);
-      else if (initialLesson) void c.openLesson(initialLesson, !!resume);
+      // a saved lesson starts by itself when sound is allowed; otherwise the Start button plays it
+      else if (initialLesson) void c.openLesson(initialLesson, !!resume, { autoplay: unlocked });
+      if (initialAsk) {
+        // the question from the home page; drop it from the URL so a reload doesn't ask again
+        window.history.replaceState(null, '', '/learn');
+        if (unlocked) void c.askWhenReady(initialAsk);
+        else setPendingAsk(initialAsk);
+      }
+      setReady(true);
     });
     return () => c.dispose();
-  }, [initialLesson, initialCourse, initialClass, initialSection, resume]);
+  }, [initialLesson, initialCourse, initialClass, initialSection, initialAsk, resume]);
   const [hideNext, setHideNext] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const inClass = !!s.course && !!s.classId && !!s.classLessonId && s.lessonId === s.classLessonId;
 
   /* ---------------------------------------------------------------- board */
@@ -111,7 +128,8 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
   const c = ctl.current;
   const hasLesson = timeline.items.length > 0;
   const status = player.status;
-  const needsStart = ready && player.needsGesture;
+  // a click is needed only when the page was opened to play something and the browser still blocks sound
+  const needsStart = ready && player.needsGesture && (!!pendingAsk || !!initialCourse || !!initialLesson);
 
   /* ------------------------------------------------- floating controls */
   const stageArea = useRef<HTMLDivElement>(null);
@@ -121,7 +139,7 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
   const watching = status === 'playing' || status === 'buffering';
   const showingNext = inClass && player.finished && !!timeline.end && hideNext !== s.classId;
   // the full controls stay up whenever there is something to do with them
-  const pinned = !hasLesson || !watching || overDock || dockFocus || s.voice.active || !!s.error || showingNext || needsStart;
+  const pinned = !hasLesson || !watching || overDock || dockFocus || menuOpen || s.voice.active || !!s.error || showingNext || needsStart;
   const dock = useAutoHide(stageArea, pinned);
   const wakeDock = dock.wake;
   useEffect(() => {
@@ -133,15 +151,15 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
 
   const overlay = (
     <>
-      <AnimatePresence>{player.check && status === 'checking' && c && <CheckCard key="check" check={player.check} result={player.checkResult} onAnswer={(a) => c.engine.answerCheck(a)} onSkip={() => c.engine.skipCheck()} />}</AnimatePresence>
+      <AnimatePresence>{player.check && status === 'checking' && c && <CheckCard key="check" check={player.check} result={player.checkResult} language={timeline.start?.language ?? settings.language} onAnswer={(a) => c.engine.answerCheck(a)} onSkip={() => c.engine.skipCheck()} />}</AnimatePresence>
       <AnimatePresence>
         {status === 'resumePrompt' && c && (
           <motion.div key="resume" className="absolute bottom-[190px] left-10 flex items-center gap-4 rounded-2xl bg-black/60 px-6 py-4 text-[24px] text-white" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-            <span className="font-hand">Shall we continue?</span>
+            <span className="font-hand">{t('Shall we continue?')}</span>
             <button className="rounded-xl bg-[var(--hl)] px-5 py-2 font-semibold text-black" onClick={() => c.engine.continueLesson()}>
-              Continue
+              {t('Continue')}
             </button>
-            <span className="text-[16px] text-white/60">or ask another question</span>
+            <span className="text-[16px] text-white/60">{t('or ask another question')}</span>
           </motion.div>
         )}
       </AnimatePresence>
@@ -157,7 +175,7 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
             <span className="inline-block h-3 w-3 animate-bounce rounded-full bg-[var(--hl)]" />
             <span className="inline-block h-3 w-3 animate-bounce rounded-full bg-[var(--hl)] [animation-delay:120ms]" />
             <span className="inline-block h-3 w-3 animate-bounce rounded-full bg-[var(--hl)] [animation-delay:240ms]" />
-            <span className="ml-2">Preparing the next section</span>
+            <span className="ml-2">{t('Preparing the next section')}</span>
           </div>
           <div className="font-hand text-[26px] text-[var(--ink-soft)]">{s.course?.sections.find((x) => `section:${x.id}` === s.openingClass)?.title}</div>
         </div>
@@ -168,7 +186,7 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
             <span className="inline-block h-3 w-3 animate-bounce rounded-full bg-[var(--hl)]" />
             <span className="inline-block h-3 w-3 animate-bounce rounded-full bg-[var(--hl)] [animation-delay:120ms]" />
             <span className="inline-block h-3 w-3 animate-bounce rounded-full bg-[var(--hl)] [animation-delay:240ms]" />
-            <span className="ml-2">{player.thinkingSince && Date.now() - player.thinkingSince > 8000 ? 'Still thinking…' : 'Thinking'}</span>
+            <span className="ml-2">{player.thinkingSince && Date.now() - player.thinkingSince > 8000 ? t('Still thinking…') : t('Thinking')}</span>
           </div>
         </div>
       )}
@@ -178,6 +196,9 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
   return (
     <div className="flex h-dvh flex-col gap-3 p-3">
       <header className="flex items-center gap-3 px-1">
+        <Link href="/" className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--text)]" title={t('Back to the home page')}>
+          <ArrowLeft size={16} /> {t('Home')}
+        </Link>
         <div className="font-chalk text-3xl leading-none text-[var(--accent)]">AI Visual Tutor</div>
         <StatusPill onMute={() => ctl.current?.toggleMute()} />
         {inClass && <CourseBar course={s.course!} classId={s.classId!} />}
@@ -186,12 +207,12 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
             <LanguageSwitch value={settings.language} onChange={(code) => ctl.current?.setLanguage(code)} />
           </span>
           <Link href="/library" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--text)]">
-            <BookOpen size={16} /> Library
+            <BookOpen size={16} /> {t('Library')}
           </Link>
           <Link href="/settings" className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--text)]">
-            <SettingsIcon size={16} /> Settings
+            <SettingsIcon size={16} /> {t('Settings')}
           </Link>
-          <button onClick={() => setPanel((p) => !p)} className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)]" aria-label="Toggle side panel">
+          <button onClick={() => setPanel((p) => !p)} className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--panel)]" aria-label={t('Toggle side panel')}>
             {panel ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
           </button>
         </div>
@@ -199,7 +220,7 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
 
       {s.connection === 'taken_over' && (
         <div className="flex items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-950/60 px-4 py-2 text-sm">
-          Opened in another tab. <button className="underline" onClick={() => { useTutor.setState({ connection: 'connecting' }); c?.reconnect(); }}>Use it here</button>
+          {t('Opened in another tab.')} <button className="underline" onClick={() => { useTutor.setState({ connection: 'connecting' }); c?.reconnect(); }}>{t('Use it here')}</button>
         </div>
       )}
 
@@ -239,6 +260,7 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
                 onNext={() => c?.engine.next()}
                 onRestart={() => c?.engine.seek(0)}
                 onSpeed={(v) => c?.setSpeed(v)}
+                onMenu={setMenuOpen}
                 onCaptions={() => c?.updateSettings({ captions: !settings.captions })}
                 onCancel={() => c?.cancelGeneration()}
                 onStop={() => c?.engine.stop()}
@@ -261,17 +283,18 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
             <AnimatePresence>
               {needsStart && c && (
                 <motion.div key="start" className="absolute inset-0 z-10 flex items-center justify-center bg-black/55 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                  <StartChoice
-                    language={settings.language}
-                    onLanguage={(code) => c.setLanguage(code)}
-                    onQuick={() => void c.engine.unlock()}
-                    onContinue={(id) => {
-                      void c.engine.unlock();
-                      void c.openClass(id);
-                    }}
+                  <StartGate
                     course={s.course}
                     classId={s.classId}
-                    connected={s.connection === 'connected'}
+                    label={pendingAsk ?? timeline.start?.title ?? t('Start the lesson')}
+                    onStart={() => {
+                      void c.engine.unlock().then(() => {
+                        // a class or lesson starts by itself once sound is allowed; a question is asked now
+                        if (pendingAsk) void c.askWhenReady(pendingAsk);
+                        else if (c.engine.snapshot().status === 'idle') c.engine.play();
+                        setPendingAsk(null);
+                      });
+                    }}
                   />
                 </motion.div>
               )}
@@ -293,10 +316,11 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
 }
 
 function EmptyBoard() {
+  const t = useT();
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 text-[var(--ink)]">
-      <div className="font-chalk text-[88px] leading-none">What shall we learn today?</div>
-      <div className="font-hand text-[30px] text-[var(--ink-soft)]">Hold Space and ask out loud, or type below. Try “Explain how DNS works”.</div>
+      <div className="font-chalk text-[88px] leading-none">{t('What shall we learn today?')}</div>
+      <div className="font-hand text-[30px] text-[var(--ink-soft)]">{t('Hold Space and ask out loud, or type below. Try “Explain how DNS works”.')}</div>
     </div>
   );
 }
@@ -309,17 +333,18 @@ function StatusPill({ onMute }: { onMute: () => void }) {
   const status = useTutor((s) => s.player.status);
   const source = useTutor((s) => s.source);
   const connected = connection === 'connected';
+  const t = useT();
   return (
     <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
-      <span className={`flex items-center gap-1 rounded-full px-2 py-1 ${connected ? 'bg-emerald-900/40 text-emerald-300' : 'bg-[var(--panel)]'}`} title={connection === 'offline' ? 'The tutor API is not running; demo lessons work offline.' : connection}>
+      <span className={`flex items-center gap-1 rounded-full px-2 py-1 ${connected ? 'bg-emerald-900/40 text-emerald-300' : 'bg-[var(--panel)]'}`} title={connection === 'offline' ? t('The tutor API is not running; demo lessons work offline.') : t(connection)}>
         {connected ? <Wifi size={12} /> : <WifiOff size={12} />}
-        {connected ? (source === 'local' ? 'demo' : (gen?.provider ?? 'connected')) : connection === 'offline' ? 'offline demo' : connection}
+        {connected ? (source === 'local' ? t('demo') : (gen?.provider ?? t('connected'))) : connection === 'offline' ? t('offline demo') : t(connection)}
       </span>
-      <button onClick={onMute} className="flex items-center gap-1 rounded-full bg-[var(--panel)] px-2 py-1 hover:text-[var(--text)]" title={muted ? 'Unmute (M)' : 'Mute (M)'}>
+      <button onClick={onMute} className="flex items-center gap-1 rounded-full bg-[var(--panel)] px-2 py-1 hover:text-[var(--text)]" title={muted ? t('Unmute (M)') : t('Mute (M)')}>
         {muted ? <VolumeX size={12} /> : ttsMode === 'captions' ? <CaptionsIcon size={12} /> : <Volume2 size={12} />}
-        {muted ? 'muted' : ttsMode === 'server' ? 'natural voice' : ttsMode === 'browser' ? 'browser voice' : 'captions only'}
+        {muted ? t('muted') : ttsMode === 'server' ? t('natural voice') : ttsMode === 'browser' ? t('browser voice') : t('captions only')}
       </button>
-      <span className="rounded-full bg-[var(--panel)] px-2 py-1">{status}</span>
+      <span className="rounded-full bg-[var(--panel)] px-2 py-1">{t(status)}</span>
     </div>
   );
 }

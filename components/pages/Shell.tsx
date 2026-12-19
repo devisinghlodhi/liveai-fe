@@ -3,14 +3,16 @@
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useT } from '@/lib/i18n';
 
 /** Shared frame for the secondary pages. */
 export function Shell({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
+  const t = useT();
   return (
     <div className="min-h-screen bg-[var(--app-bg)] text-[var(--text)]">
       <header className="flex items-center gap-3 border-b border-[var(--line)] px-6 py-3">
         <Link href="/" className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-[var(--muted)] hover:bg-[var(--panel)] hover:text-[var(--text)]">
-          <ArrowLeft size={16} /> Classroom
+          <ArrowLeft size={16} /> {t('Home')}
         </Link>
         <h1 className="font-chalk text-3xl text-[var(--accent)]">{title}</h1>
         <div className="ml-auto flex items-center gap-2">{actions}</div>

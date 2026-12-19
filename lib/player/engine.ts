@@ -112,7 +112,17 @@ export class PlayerEngine {
     };
   }
 
+  /** Set by dispose(): a closed classroom's player never plays or reports again. */
+  private dead = false;
+
+  /** The classroom closed: stop and stay silent (late async work, e.g. a lesson that finishes loading, can't restart it). */
+  dispose() {
+    this.stop();
+    this.dead = true;
+  }
+
   private emit() {
+    if (this.dead) return;
     this.deps.onChange(this.snapshot());
   }
 
@@ -244,6 +254,7 @@ export class PlayerEngine {
   }
 
   private startRun() {
+    if (this.dead) return;
     const ctrl = new AbortController();
     this.run = ctrl;
     void this.loop(ctrl.signal).catch((err) => {

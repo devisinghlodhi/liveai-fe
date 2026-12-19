@@ -3,10 +3,11 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Play, RotateCcw, Trash2, RefreshCw, Plus, GraduationCap } from 'lucide-react';
-import type { CourseSummary, LessonSummary } from '@liveai/protocol';
+import { teachingLanguage, type CourseSummary, type LessonSummary } from '@liveai/protocol';
 import { DEPTH_LABEL, hours, ProgressBar } from '../course/shared';
 import { api } from '@/lib/net/api';
 import { btnCls, Card, Shell } from './Shell';
+import { tr, useT } from '@/lib/i18n';
 
 const STATUS: Record<LessonSummary['status'], { label: string; cls: string }> = {
   complete: { label: 'complete', cls: 'text-emerald-300 border-emerald-700/60' },
@@ -18,11 +19,12 @@ const STATUS: Record<LessonSummary['status'], { label: string; cls: string }> = 
 function minutes(ms: number | null) {
   if (!ms) return null;
   const m = Math.max(1, Math.round(ms / 60000));
-  return `~${m} min`;
+  return `~${tr('{n} min', { n: m })}`;
 }
 
 /** Past lessons: resume where you left off, restart, or delete. */
 export default function LibraryView() {
+  const t = useT();
   const [lessons, setLessons] = useState<LessonSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -60,27 +62,27 @@ export default function LibraryView() {
 
   return (
     <Shell
-      title="Library"
+      title={t('Library')}
       actions={
         <button className={btnCls} onClick={() => void load()}>
-          <RefreshCw size={14} /> Refresh
+          <RefreshCw size={14} /> {t('Refresh')}
         </button>
       }
     >
       {error && (
-        <Card title="Can't load lessons" hint="Start the API (pnpm dev from the project root). The demo lessons in the classroom still work offline.">
+        <Card title={t('Can’t load lessons')} hint={t('Start the API (pnpm dev from the project root). The demo lessons in the classroom still work offline.')}>
           <p className="text-sm text-amber-300">{error}</p>
         </Card>
       )}
       <div className="mb-5 flex items-center gap-1 border-b border-[var(--line)]">
-        {(['courses', 'quick'] as const).map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={`-mb-px border-b-2 px-4 py-2 text-sm ${tab === t ? 'border-[var(--accent)] text-[var(--text)]' : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}`}>
-            {t === 'courses' ? `Courses${courses ? ` (${courses.length})` : ''}` : `Quick classes${lessons ? ` (${lessons.length})` : ''}`}
+        {(['courses', 'quick'] as const).map((k) => (
+          <button key={k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-4 py-2 text-sm ${tab === k ? 'border-[var(--accent)] text-[var(--text)]' : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'}`}>
+            {k === 'courses' ? `${t('Courses')}${courses ? ` (${courses.length})` : ''}` : `${t('Quick classes')}${lessons ? ` (${lessons.length})` : ''}`}
           </button>
         ))}
         {tab === 'courses' && (
           <Link href="/courses/new" className={`${btnCls} mb-1 ml-auto`}>
-            <Plus size={14} /> New course
+            <Plus size={14} /> {t('New course')}
           </Link>
         )}
       </div>
@@ -88,7 +90,7 @@ export default function LibraryView() {
         <>
           {courses?.length === 0 && !error && (
             <p className="text-[var(--muted)]">
-              No courses yet. <Link className="text-[var(--accent)] underline" href="/courses/new">Plan your first course</Link>: pick a topic and how deep to go.
+              {t('No courses yet.')} <Link className="text-[var(--accent)] underline" href="/courses/new">{t('Plan your first course')}</Link>: {t('pick a topic and how deep to go.')}
             </p>
           )}
           <ul className="space-y-3">
@@ -102,11 +104,11 @@ export default function LibraryView() {
                     </Link>
                     <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
                       <span>{DEPTH_LABEL[c.depth].label}</span>
-                      <span>· {c.language.startsWith('hi') ? 'हिन्दी' : 'English'}</span>
+                      <span title={t('Teaching language')}>· {teachingLanguage(c.language).native}</span>
                       <span>
-                        · {c.classCount} classes, {hours(c.totalMinutes)}
+                        · {t('{n} classes, {time}', { n: c.classCount, time: hours(c.totalMinutes) })}
                       </span>
-                      {c.status !== 'ready' && <span className="rounded-full border border-amber-700/60 px-2 py-0.5 text-amber-300">{c.status}</span>}
+                      {c.status !== 'ready' && <span className="rounded-full border border-amber-700/60 px-2 py-0.5 text-amber-300">{t(c.status)}</span>}
                     </p>
                     <div className="mt-2 flex items-center gap-2">
                       <ProgressBar course={c} className="max-w-xs flex-1" />
@@ -117,12 +119,12 @@ export default function LibraryView() {
                   </div>
                   <div className="flex items-center gap-2">
                     {c.classCount > 0 && (
-                      <Link className={btnCls} href={`/?course=${encodeURIComponent(c.id)}${c.lastClassId ? `&class=${encodeURIComponent(c.lastClassId)}` : ''}`}>
-                        <Play size={14} /> {c.completedCount ? 'Continue' : 'Start'}
+                      <Link className={btnCls} href={`/learn?course=${encodeURIComponent(c.id)}${c.lastClassId ? `&class=${encodeURIComponent(c.lastClassId)}` : ''}`}>
+                        <Play size={14} /> {c.completedCount ? t('Continue') : t('Start')}
                       </Link>
                     )}
                     <Link className={btnCls} href={`/courses/${c.id}`}>
-                      Overview
+                      {t('Overview')}
                     </Link>
                   </div>
                 </div>
@@ -131,10 +133,10 @@ export default function LibraryView() {
           </ul>
         </>
       )}
-      {tab === 'quick' && lessons === null && <p className="text-[var(--muted)]">Loading…</p>}
+      {tab === 'quick' && lessons === null && <p className="text-[var(--muted)]">{t('Loading…')}</p>}
       {tab === 'quick' && lessons?.length === 0 && !error && (
         <p className="text-[var(--muted)]">
-          No lessons yet. <Link className="text-[var(--accent)] underline" href="/">Ask the teacher something</Link> and it will show up here.
+          {t('No lessons yet.')} <Link className="text-[var(--accent)] underline" href="/">{t('Ask the teacher something')}</Link> {t('and it will show up here.')}
         </p>
       )}
       {tab === 'quick' && <ul className="space-y-3">
@@ -147,10 +149,10 @@ export default function LibraryView() {
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate text-lg font-semibold">{l.title}</h2>
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
-                    <span className={`rounded-full border px-2 py-0.5 ${st.cls}`}>{st.label}</span>
+                    <span className={`rounded-full border px-2 py-0.5 ${st.cls}`}>{t(st.label)}</span>
                     <span>{new Date(l.createdAt).toLocaleString()}</span>
                     {minutes(l.durationMs) && <span>· {minutes(l.durationMs)}</span>}
-                    {!!l.questionCount && <span>· {l.questionCount} question{l.questionCount === 1 ? '' : 's'}</span>}
+                    {!!l.questionCount && <span>· {l.questionCount === 1 ? t('1 question') : t('{n} questions', { n: l.questionCount })}</span>}
                     <span>
                       · {l.provider}
                       {l.model ? ` / ${l.model}` : ''}
@@ -159,24 +161,24 @@ export default function LibraryView() {
                 </div>
                 <div className="flex items-center gap-2">
                   {canResume && (
-                    <Link className={btnCls} href={`/?lesson=${encodeURIComponent(l.id)}&resume=1`}>
-                      <Play size={14} /> Resume
+                    <Link className={btnCls} href={`/learn?lesson=${encodeURIComponent(l.id)}&resume=1`}>
+                      <Play size={14} /> {t('Resume')}
                     </Link>
                   )}
-                  <Link className={btnCls} href={`/?lesson=${encodeURIComponent(l.id)}`}>
-                    <RotateCcw size={14} /> {canResume ? 'Restart' : 'Play'}
+                  <Link className={btnCls} href={`/learn?lesson=${encodeURIComponent(l.id)}`}>
+                    <RotateCcw size={14} /> {canResume ? t('Restart') : t('Play')}
                   </Link>
                   {confirm === l.id ? (
                     <>
                       <button className={`${btnCls} border-red-700 text-red-300`} onClick={() => void remove(l.id)}>
-                        Delete for good
+                        {t('Delete for good')}
                       </button>
                       <button className={btnCls} onClick={() => setConfirm(null)}>
-                        Keep
+                        {t('Keep')}
                       </button>
                     </>
                   ) : (
-                    <button className={btnCls} aria-label={`Delete ${l.title}`} onClick={() => setConfirm(l.id)}>
+                    <button className={btnCls} aria-label={t('Delete {title}', { title: l.title })} onClick={() => setConfirm(l.id)}>
                       <Trash2 size={14} />
                     </button>
                   )}

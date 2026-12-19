@@ -1,5 +1,6 @@
 'use client';
 
+import { useT } from '@/lib/i18n';
 import { useState, type ReactNode } from 'react';
 import { stripCues, type Timeline } from '@liveai/protocol';
 import { fixtures, fixtureIds, type FixtureId } from '@liveai/fixtures';
@@ -9,6 +10,7 @@ import { useTutor, type Metrics } from '@/lib/store';
 
 /** Collapsible side panel: outline and transcript. */
 export function SidePanel({ timeline, player, onSeek, onDemo, course }: { timeline: Timeline; player: EngineSnapshot; onSeek: (i: number) => void; onDemo: (id: FixtureId) => void; course?: ReactNode }) {
+  const t = useT();
   const [picked, setTab] = useState<'course' | 'outline' | 'transcript' | 'demos' | null>(null);
   const tab = picked ?? (course ? 'course' : 'outline');
   const current = player.track === 'main' ? player.pos.index : (player.mainPos?.index ?? 0);
@@ -22,10 +24,10 @@ export function SidePanel({ timeline, player, onSeek, onDemo, course }: { timeli
   return (
     <aside className="flex h-full min-h-0 flex-col rounded-2xl border border-[var(--line)] bg-[var(--panel)]">
       <div className="flex gap-1 border-b border-[var(--line)] p-2">
-        {course && tabBtn('course', 'Course')}
-        {tabBtn('outline', 'Outline')}
-        {tabBtn('transcript', 'Transcript')}
-        {tabBtn('demos', 'Demo lessons')}
+        {course && tabBtn('course', t('Course'))}
+        {tabBtn('outline', t('Outline'))}
+        {tabBtn('transcript', t('Transcript'))}
+        {tabBtn('demos', t('Demo lessons'))}
       </div>
       <div className="scroll-thin min-h-0 flex-1 overflow-y-auto p-3 text-sm">
         {tab === 'course' && course}
@@ -52,17 +54,17 @@ export function SidePanel({ timeline, player, onSeek, onDemo, course }: { timeli
               )}
               {timeline.asides.length > 0 && (
                 <div>
-                  <div className="mb-1 mt-2 text-xs uppercase tracking-wide text-[var(--muted)]">Your questions</div>
+                  <div className="mb-1 mt-2 text-xs uppercase tracking-wide text-[var(--muted)]">{t('Your questions')}</div>
                   {timeline.asides.map((a) => (
                     <div key={a.id} className="rounded-lg px-3 py-1.5 text-[var(--muted)]">
-                      • {a.start.reason || 'Side note'}
+                      • {a.start.reason || t('Side note')}
                     </div>
                   ))}
                 </div>
               )}
             </div>
           ) : (
-            <p className="text-[var(--muted)]">Ask a question to start a lesson. The outline appears here.</p>
+            <p className="text-[var(--muted)]">{t('Ask a question to start a lesson. The outline appears here.')}</p>
           ))}
         {tab === 'transcript' && (
           <div className="flex flex-col gap-2">
@@ -73,18 +75,18 @@ export function SidePanel({ timeline, player, onSeek, onDemo, course }: { timeli
                 </button>
               ) : null,
             )}
-            {current === 0 && <p className="text-[var(--muted)]">The full transcript appears here as the lesson plays.</p>}
+            {current === 0 && <p className="text-[var(--muted)]">{t('The full transcript appears here as the lesson plays.')}</p>}
           </div>
         )}
         {tab === 'demos' && (
           <div className="flex flex-col gap-1">
-            <p className="mb-2 text-xs text-[var(--muted)]">Hand-written lessons played through the same pipeline, with no AI calls.</p>
+            <p className="mb-2 text-xs text-[var(--muted)]">{t('Hand-written lessons played through the same pipeline, with no AI calls.')}</p>
             {fixtureIds
               .filter((id) => !['aside-why', 'aside-hi', 'chat-hello'].includes(id))
               .map((id) => (
                 <button key={id} onClick={() => onDemo(id)} className="rounded-lg px-3 py-2 text-left hover:bg-[var(--panel-2)]">
                   {fixtures[id].title}
-                  {id === 'broken' && <span className="ml-2 text-xs text-[var(--muted)]">(malformed output test)</span>}
+                  {id === 'broken' && <span className="ml-2 text-xs text-[var(--muted)]">{t('(malformed output test)')}</span>}
                 </button>
               ))}
           </div>

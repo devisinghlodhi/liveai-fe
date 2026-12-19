@@ -47,6 +47,17 @@ export class AudioOut {
   private current: { stop: () => void } | null = null;
   private voices: SpeechSynthesisVoice[] = [];
   browserTtsBroken = false;
+  /** Set when the classroom closes: nothing may sound after that. */
+  private closed = false;
+
+  /** The classroom closed (left the page): stop now and refuse every later clip. */
+  close() {
+    this.closed = true;
+    this.stop();
+    void this.ctx?.close().catch(() => {});
+    this.ctx = null;
+    this.gain = null;
+  }
 
   constructor() {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -100,6 +111,11 @@ export class AudioOut {
   }
 
   pickVoice(lang: string, text: string): SpeechSynthesisVoice | undefined {
+    const norm = (v: SpeechSynthesisVoice) => v.lang.toLowerCase().replace('_', '-');
+    if (!hasDevanagari(text) && lang.toLowerCase() === 'hi-latn') {
+      // romanized Hinglish: Indian English reads it best, then the Hindi voice, then any English voice
+      return this.voices.find((v) => norm(v) === 'en-in') ?? this.voices.find((v) => norm(v).startsWith('hi')) ?? this.voices.find((v) => norm(v).startsWith('en'));
+    }
     const want = hasDevanagari(text) ? 'hi' : lang.toLowerCase();
     const base = want.split('-')[0];
     return (
@@ -140,7 +156,7 @@ export class AudioOut {
    */
   play(clip: Clip, opts: { speed: number; signal: AbortSignal; onStart?: (durationMs: number) => void }): Promise<'ended' | 'failed'> {
     const { signal } = opts;
-    if (signal.aborted) return Promise.reject(new AbortedError());
+    if (signal.aborted || this.closed) return Promise.reject(new AbortedError());
     if (this.gain && this.ctx) {
       this.gain.gain.cancelScheduledValues(this.ctx.currentTime);
       this.gain.gain.setValueAtTime(1, this.ctx.currentTime);
@@ -185,8 +201,8 @@ export class AudioOut {
     return new Promise((resolve, reject) => {
       const synth = window.speechSynthesis;
       const u = new SpeechSynthesisUtterance(clip.text);
-      u.lang = hasDevanagari(clip.text) ? 'hi-IN' : clip.lang;
       const v = this.pickVoice(clip.lang, clip.text);
+      u.lang = hasDevanagari(clip.text) ? 'hi-IN' : clip.lang === 'hi-Latn' ? (v?.lang ?? 'en-IN') : clip.lang;
       if (v) u.voice = v;
       u.rate = opts.speed;
       const est = estimateSpeechMs(clip.text, opts.speed);

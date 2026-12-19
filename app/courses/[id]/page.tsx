@@ -10,7 +10,7 @@ async function Overview({ params }: { params: PageProps<'/courses/[id]'>['params
 
 export default function CoursePage(props: PageProps<'/courses/[id]'>) {
   return (
-    <Suspense fallback={<div className="p-6 text-[var(--muted)]">Loading the course…</div>}>
+    <Suspense fallback={<div className="p-6 text-[var(--muted)]">Loading…</div>}>
       <Overview params={props.params} />
     </Suspense>
   );

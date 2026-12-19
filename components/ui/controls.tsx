@@ -11,6 +11,8 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { CheckItem, Timeline } from '@liveai/protocol';
 import type { EngineSnapshot } from '@/lib/player/engine';
 import { dismissNotice, useTutor, type Notice } from '@/lib/store';
+import { useT } from '@/lib/i18n';
+import { boardWords } from '../stage/util';
 
 /* ---------------------------------------------------------------- captions */
 
@@ -65,7 +67,7 @@ export function InputBar(props: {
 }) {
   const voice = useTutor((s) => s.voice);
   const status = useTutor((s) => s.player.status);
-  const hindi = useTutor((s) => s.settings.language.toLowerCase().startsWith('hi'));
+  const t = useT();
   const [text, setText] = useState('');
   const ownInput = useRef<HTMLInputElement>(null);
   const input = props.inputRef ?? ownInput;
@@ -88,8 +90,8 @@ export function InputBar(props: {
   return (
     <div className={`flex items-center ${props.collapsed ? 'gap-1.5' : 'gap-1.5 rounded-full bg-black/25 p-1'}`}>
       <button
-        aria-label="Hold to talk"
-        title={voice.supported ? 'Hold to talk (or hold Space)' : 'Voice input is unavailable here; type instead'}
+        aria-label={t('Hold to talk')}
+        title={voice.supported ? t('Hold to talk (or hold Space)') : t('Voice input is unavailable here; type instead')}
         disabled={!voice.supported}
         onPointerDown={(e) => {
           e.preventDefault();
@@ -105,43 +107,35 @@ export function InputBar(props: {
       </button>
       {props.collapsed && (
         <button
-          aria-label="Type a question (/)"
-          title="Type a question (/)"
+          aria-label={t('Type a question (/)')}
+          title={t('Type a question (/)')}
           onClick={props.onExpand}
           className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text)] hover:bg-white/10 ${text.trim() ? 'text-[var(--accent)]' : ''}`}
         >
           <Keyboard size={18} />
-          {text.trim() && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--accent)]" title="You have an unsent question" />}
+          {text.trim() && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--accent)]" title={t('You have an unsent question')} />}
         </button>
       )}
       <input
         ref={input}
-        value={listening ? voice.partial || 'Listening…' : text}
+        value={listening ? voice.partial || t('Listening…') : text}
         readOnly={listening}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') send(e.shiftKey);
           e.stopPropagation();
         }}
-        placeholder={
-          status === 'checking'
-            ? hindi
-              ? 'अपना जवाब लिखें…'
-              : 'Type your answer…'
-            : hindi
-              ? 'कुछ भी पूछें… (बोलने के लिए Space दबाकर रखें)'
-              : 'Ask anything… (hold Space to talk)'
-        }
+        placeholder={status === 'checking' ? t('Type your answer…') : t('Ask anything… (hold Space to talk)')}
         onKeyUp={(e) => e.key === 'Escape' && input.current?.blur()}
         className={`${props.collapsed ? 'hidden' : ''} h-10 min-w-0 flex-1 bg-transparent px-2 text-[15px] outline-none placeholder:text-[var(--muted)] ${listening ? 'italic text-[var(--muted)]' : ''}`}
       />
       {!props.collapsed && props.canNew && text.trim() && (
-        <button onClick={() => send(true)} title="Start a new lesson on this (Shift+Enter)" className="h-10 shrink-0 rounded-full px-3 text-sm text-[var(--muted)] hover:bg-white/10">
-          New lesson
+        <button onClick={() => send(true)} title={t('Start a new lesson on this (Shift+Enter)')} className="h-10 shrink-0 rounded-full px-3 text-sm text-[var(--muted)] hover:bg-white/10">
+          {t('New lesson')}
         </button>
       )}
       {!props.collapsed && (
-        <button aria-label="Send" onClick={() => send()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-black disabled:opacity-40" disabled={!text.trim() || listening}>
+        <button aria-label={t('Send')} onClick={() => send()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-black disabled:opacity-40" disabled={!text.trim() || listening}>
           <Send size={16} />
         </button>
       )}
@@ -153,6 +147,7 @@ export function InputBar(props: {
 
 /** Timeline of scenes and steps, with markers for asides. Click to seek. */
 export function Scrubber({ timeline, player, onSeek }: { timeline: Timeline; player: EngineSnapshot; onSeek: (index: number) => void }) {
+  const t = useT();
   const items = timeline.items;
   if (!items.length) return <div className="h-6" />;
   const current = player.track === 'main' ? player.pos.index : (player.mainPos?.index ?? 0);
@@ -162,7 +157,7 @@ export function Scrubber({ timeline, player, onSeek }: { timeline: Timeline; pla
     if (step) asideAt.set(step, (asideAt.get(step) ?? 0) + 1);
   }
   return (
-    <div className="flex h-6 items-center gap-[3px]" role="slider" aria-label="Lesson position" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={current}>
+    <div className="flex h-6 items-center gap-[3px]" role="slider" aria-label={t('Lesson position')} aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={current}>
       {items.map((it, i) => {
         const sceneStart = it.kind === 'step' && it.sceneStart && i > 0;
         const asides = it.kind === 'step' ? (asideAt.get(it.step.id) ?? 0) : 0;
@@ -174,23 +169,25 @@ export function Scrubber({ timeline, player, onSeek }: { timeline: Timeline; pla
             onClick={() => onSeek(i)}
             className={`relative h-2 flex-1 rounded-full transition-all hover:h-3 ${sceneStart ? 'ml-2' : ''} ${i < current ? 'bg-[var(--accent)]' : i === current ? 'bg-[var(--text)]' : 'bg-[var(--line)]'} ${it.kind === 'check' ? 'max-w-3 !bg-sky-400/70' : ''}`}
           >
-            {asides > 0 && <span className="absolute -top-2 left-1/2 h-2 w-2 -translate-x-1/2 rounded-full bg-pink-400" title="A question was asked here" />}
+            {asides > 0 && <span className="absolute -top-2 left-1/2 h-2 w-2 -translate-x-1/2 rounded-full bg-pink-400" title={t('A question was asked here')} />}
           </button>
         );
       })}
-      {timeline.items[timeline.items.length - 1]?.kind !== 'end' && <span className="ml-1 h-2 w-10 shimmer rounded-full bg-[var(--line)]" title="Still generating" />}
+      {timeline.items[timeline.items.length - 1]?.kind !== 'end' && <span className="ml-1 h-2 w-10 shimmer rounded-full bg-[var(--line)]" title={t('Still generating')} />}
     </div>
   );
 }
 
 /* ------------------------------------------------------------ check card */
 
-export function CheckCard({ check, result, onAnswer, onSkip }: { check: CheckItem; result: EngineSnapshot['checkResult']; onAnswer: (a: string) => void; onSkip: () => void }) {
+/** Part of the class, so its words follow the lesson's teaching language (not the app language). */
+export function CheckCard({ check, result, language, onAnswer, onSkip }: { check: CheckItem; result: EngineSnapshot['checkResult']; language?: string | null; onAnswer: (a: string) => void; onSkip: () => void }) {
   const [typed, setTyped] = useState('');
+  const w = boardWords(language);
   const c = check.check;
   return (
     <motion.div className="absolute inset-x-0 bottom-[190px] mx-auto w-[980px] rounded-2xl border-2 border-[var(--c1)] bg-[color-mix(in_srgb,var(--board)_94%,black)] p-8 text-[var(--ink)] shadow-2xl" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}>
-      <div className="font-chalk mb-1 text-[30px] text-[var(--c1)]">Quick check</div>
+      <div className="font-chalk mb-1 text-[30px] text-[var(--c1)]">{w.quickCheck}</div>
       <div className="font-hand mb-5 text-[36px] leading-tight">{c.question}</div>
       {!result ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -207,17 +204,17 @@ export function CheckCard({ check, result, onAnswer, onSkip }: { check: CheckIte
                 if (typed.trim()) onAnswer(typed);
               }}
             >
-              <input value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.stopPropagation()} placeholder="Your answer" className="font-hand rounded-xl border-2 border-[var(--card-edge)] bg-transparent px-4 py-2 text-[28px] outline-none" />
+              <input value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.stopPropagation()} placeholder={w.yourAnswer} className="font-hand rounded-xl border-2 border-[var(--card-edge)] bg-transparent px-4 py-2 text-[28px] outline-none" />
             </form>
           )}
           <button onClick={onSkip} className="ml-auto text-[20px] text-[var(--ink-soft)] underline">
-            Skip
+            {w.skip}
           </button>
-          <div className="w-full text-[18px] text-[var(--ink-soft)]">Click an option, say it, or hold Space and answer by voice.</div>
+          <div className="w-full text-[18px] text-[var(--ink-soft)]">{w.checkHelp}</div>
         </div>
       ) : (
         <div className="font-hand text-[30px]">
-          <span className={result.correct ? 'text-[var(--c3)]' : 'text-[var(--c2)]'}>{result.correct ? '✓ Correct!' : `✗ The answer is ${result.answer}.`}</span> <span className="text-[var(--ink-soft)]">{result.explain}</span>
+          <span className={result.correct ? 'text-[var(--c3)]' : 'text-[var(--c2)]'}>{result.correct ? `✓ ${w.correct}` : `✗ ${w.answerIs}: ${result.answer}`}</span> <span className="text-[var(--ink-soft)]">{result.explain}</span>
         </div>
       )}
     </motion.div>
@@ -228,6 +225,7 @@ export function CheckCard({ check, result, onAnswer, onSkip }: { check: CheckIte
 
 export function Notices() {
   const notices = useTutor((s) => s.notices);
+  const t = useT();
   return (
     <div className="pointer-events-none fixed right-4 top-16 z-50 flex w-96 flex-col gap-2">
       <AnimatePresence>
@@ -251,7 +249,7 @@ export function Notices() {
                 {n.action.label}
               </button>
             )}
-            <button className="shrink-0 opacity-60 hover:opacity-100" onClick={() => dismissNotice(n.id)} aria-label="Dismiss">
+            <button className="shrink-0 opacity-60 hover:opacity-100" onClick={() => dismissNotice(n.id)} aria-label={t('Dismiss')}>
               <X size={14} />
             </button>
           </motion.div>

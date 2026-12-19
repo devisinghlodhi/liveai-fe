@@ -14,9 +14,12 @@ import {
   type ProviderHealth,
   type Settings,
   type SettingsPatch,
+  SPEED_MAX,
+  SPEED_MIN,
 } from '@liveai/protocol';
 import { api } from '@/lib/net/api';
 import { btnCls, Card, inputCls, Shell } from './Shell';
+import { setUiLanguage, useT } from '@/lib/i18n';
 
 const SETTINGS_KEY = 'liveai.settings';
 
@@ -46,6 +49,7 @@ function Field({ label, children, hint }: { label: string; children: React.React
 }
 
 export default function SettingsView() {
+  const t = useT();
   const [s, setS] = useState<Settings>(DEFAULT_SETTINGS);
   const [online, setOnline] = useState<boolean | null>(null);
   const [health, setHealth] = useState<ProviderHealth[] | null>(null);
@@ -69,7 +73,9 @@ export default function SettingsView() {
       }
       try {
         await api.health();
-        setS({ ...DEFAULT_SETTINGS, ...(await api.settings()) });
+        const server = { ...DEFAULT_SETTINGS, ...(await api.settings()) };
+        setS(server);
+        setUiLanguage(server.uiLanguage);
         setOnline(true);
         void checkHealth();
       } catch {
@@ -101,24 +107,26 @@ export default function SettingsView() {
   const save = async (patch: SettingsPatch) => {
     const next = { ...s, ...patch };
     const valid = settingsSchema.safeParse(next);
-    if (!valid.success) return setSaved('Not saved: a value is out of range.');
+    if (!valid.success) return setSaved(t('Not saved: a value is out of range.'));
     setS(valid.data);
+    if (patch.uiLanguage) setUiLanguage(patch.uiLanguage);
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(valid.data));
     if (online) {
       try {
         setS({ ...DEFAULT_SETTINGS, ...(await api.saveSettings(patch)) });
-        setSaved('Saved');
+        setSaved(t('Saved'));
       } catch (e) {
-        setSaved(`Saved in this browser only: ${(e as Error).message}`);
+        setSaved(t('Saved in this browser only: {error}', { error: (e as Error).message }));
       }
-    } else setSaved('Saved in this browser (the API is offline)');
+    } else setSaved(t('Saved in this browser (the API is offline)'));
     setTimeout(() => setSaved(null), 2500);
   };
 
   const preview = () => {
     const u = new SpeechSynthesisUtterance('Hello! I am your teacher. Let us learn something new today.');
     u.rate = s.speed;
-    u.lang = s.language.startsWith('hi') ? 'hi-IN' : s.language;
+    const speech = teachingLanguage(s.language).speech;
+    u.lang = speech === 'hi-Latn' ? 'en-IN' : speech;
     const v = window.speechSynthesis.getVoices().find((x) => x.name === s.voice);
     if (v) u.voice = v;
     window.speechSynthesis.cancel();
@@ -128,20 +136,37 @@ export default function SettingsView() {
   const h = (id: string) => health?.find((x) => x.id === id);
 
   return (
-    <Shell title="Settings" actions={saved && <span className="text-sm text-emerald-300">{saved}</span>}>
+    <Shell title={t('Settings')} actions={saved && <span className="text-sm text-emerald-300">{saved}</span>}>
       {online === false && (
-        <Card title="The tutor API is offline" hint="Settings are kept in this browser until the API is back. Start everything with pnpm dev from the project root.">
+        <Card title={t('The tutor API is offline')} hint={t('Settings are kept in this browser until the API is back. Start everything with pnpm dev from the project root.')}>
           <span />
         </Card>
       )}
 
-      <Card
-        title="Teacher (language model)"
-        hint="Switching is one click; nothing else changes. The provider is used for the next question."
-      >
+      <Card title={t('Language')} hint={t('The app language is for menus, buttons and messages. The teaching language is what the teacher speaks and writes: lessons, courses, sections and classes.')}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t('App language')} hint={t('Menus, buttons and messages of this app.')}>
+            <select className={inputCls} value={s.uiLanguage} onChange={(e) => void save({ uiLanguage: e.target.value as Settings['uiLanguage'] })}>
+              <option value="en">English</option>
+              <option value="hi">हिन्दी (Hindi)</option>
+            </select>
+          </Field>
+          <Field label={t('Teaching language')} hint={t('What the teacher speaks and writes. Also switchable from the top bar; applies from the next question.')}>
+            <select className={inputCls} value={teachingLanguage(s.language).code} onChange={(e) => void save({ language: e.target.value })}>
+              {TEACHING_LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.label === l.native ? l.label : `${l.label} · ${l.native}`}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      </Card>
+
+      <Card title={t('Teacher (language model)')} hint={t('Switching is one click; nothing else changes. The provider is used for the next question.')}>
         <div className="mb-3 flex justify-end">
           <button className={btnCls} onClick={() => void checkHealth()} disabled={!online}>
-            <RefreshCw size={14} /> Check providers
+            <RefreshCw size={14} /> {t('Check providers')}
           </button>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -155,22 +180,22 @@ export default function SettingsView() {
                 className={`rounded-xl border p-3 text-left transition ${active ? 'border-[var(--accent)] bg-[var(--panel-2)]' : 'border-[var(--line)] hover:border-[var(--muted)]'}`}
               >
                 <div className="flex items-center gap-2">
-                  <span className="font-medium">{PROVIDER_INFO[id].name}</span>
-                  {active && <span className="ml-auto rounded-full bg-[var(--accent)] px-2 text-xs text-black">active</span>}
+                  <span className="font-medium">{t(PROVIDER_INFO[id].name)}</span>
+                  {active && <span className="ml-auto rounded-full bg-[var(--accent)] px-2 text-xs text-black">{t('active')}</span>}
                 </div>
-                <p className="mt-1 text-xs text-[var(--muted)]">{PROVIDER_INFO[id].hint}</p>
+                <p className="mt-1 text-xs text-[var(--muted)]">{t(PROVIDER_INFO[id].hint)}</p>
                 <p className="mt-2 flex items-center gap-1 text-xs">
                   {!online ? (
-                    <span className="text-[var(--muted)]">API offline</span>
+                    <span className="text-[var(--muted)]">{t('API offline')}</span>
                   ) : !health ? (
-                    <span className="text-[var(--muted)]">checking…</span>
+                    <span className="text-[var(--muted)]">{t('checking…')}</span>
                   ) : st?.ok ? (
                     <>
-                      <CheckCircle2 size={13} className="text-emerald-400" /> <span className="text-emerald-300">{st.detail ?? 'ready'}</span>
+                      <CheckCircle2 size={13} className="text-emerald-400" /> <span className="text-emerald-300">{st.detail ?? t('ready')}</span>
                     </>
                   ) : (
                     <>
-                      <CircleAlert size={13} className="text-amber-400" /> <span className="text-amber-300">{st?.detail ?? 'not available'}</span>
+                      <CircleAlert size={13} className="text-amber-400" /> <span className="text-amber-300">{st?.detail ?? t('not available')}</span>
                     </>
                   )}
                 </p>
@@ -181,46 +206,46 @@ export default function SettingsView() {
 
         {(s.llmProvider === 'claude-agent-sdk' || s.llmProvider === 'anthropic-api') && (
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            <Field label="Lesson model" hint="Writes whole lessons and redirects.">
+            <Field label={t('Lesson model')} hint={t('Writes whole lessons and redirects.')}>
               <input className={inputCls} value={s.lessonModel} onChange={(e) => setS({ ...s, lessonModel: e.target.value })} onBlur={() => void save({ lessonModel: s.lessonModel.trim() })} />
             </Field>
-            <Field label="Quick model" hint="Answers interrupts fast. Leave empty to use the lesson model.">
+            <Field label={t('Quick model')} hint={t('Answers interrupts fast. Leave empty to use the lesson model.')}>
               <input className={inputCls} value={s.quickModel} onChange={(e) => setS({ ...s, quickModel: e.target.value })} onBlur={() => void save({ quickModel: s.quickModel.trim() })} />
             </Field>
           </div>
         )}
         {s.llmProvider === 'openai-compatible' && (
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            <Field label="Base URL" hint="Ollama: http://127.0.0.1:11434/v1 · LM Studio: http://127.0.0.1:1234/v1">
+            <Field label={t('Base URL')} hint="Ollama: http://127.0.0.1:11434/v1 · LM Studio: http://127.0.0.1:1234/v1">
               <input className={inputCls} value={s.openaiBaseUrl} onChange={(e) => setS({ ...s, openaiBaseUrl: e.target.value })} onBlur={() => void save({ openaiBaseUrl: s.openaiBaseUrl.trim() })} />
             </Field>
-            <Field label="Model">
+            <Field label={t('Model')}>
               <input className={inputCls} value={s.openaiModel} onChange={(e) => setS({ ...s, openaiModel: e.target.value })} onBlur={() => void save({ openaiModel: s.openaiModel.trim() })} />
             </Field>
           </div>
         )}
         {s.llmProvider === 'mock' && (
-          <Field label={`Mock speed: ${s.mockDelayMs} ms per line`}>
+          <Field label={t('Mock speed: {ms} ms per line', { ms: s.mockDelayMs })}>
             <input type="range" min={0} max={1500} step={50} value={s.mockDelayMs} onChange={(e) => setS({ ...s, mockDelayMs: Number(e.target.value) })} onPointerUp={() => void save({ mockDelayMs: s.mockDelayMs })} className="w-full" />
           </Field>
         )}
       </Card>
 
-      <Card title="Voice" hint="If the server voice fails, the browser voice takes over, then captions only.">
-        <Field label="Speech engine">
+      <Card title={t('Voice')} hint={t('If the server voice fails, the browser voice takes over, then captions only.')}>
+        <Field label={t('Speech engine')}>
           <select className={inputCls} value={s.ttsProvider} onChange={(e) => void save({ ttsProvider: e.target.value as Settings['ttsProvider'] })}>
             {TTS_PROVIDERS.map((p) => (
               <option key={p} value={p}>
-                {TTS_INFO[p]}
+                {t(TTS_INFO[p])}
               </option>
             ))}
           </select>
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Voice">
+          <Field label={t('Voice')}>
             {voices.length ? (
               <select className={inputCls} value={s.voice} onChange={(e) => void save({ voice: e.target.value })}>
-                {!voices.some((v) => v.id === s.voice) && <option value={s.voice}>{s.voice || 'default'}</option>}
+                {!voices.some((v) => v.id === s.voice) && <option value={s.voice}>{s.voice || t('default')}</option>}
                 {voices.map((v) => (
                   <option key={v.id} value={v.id}>
                     {v.name}
@@ -232,45 +257,36 @@ export default function SettingsView() {
               <input className={inputCls} value={s.voice} onChange={(e) => setS({ ...s, voice: e.target.value })} onBlur={() => void save({ voice: s.voice.trim() })} />
             )}
           </Field>
-          <Field label="Hindi voice" hint="Used automatically for Devanagari text.">
+          <Field label={t('Hindi voice')} hint={t('Used automatically for Devanagari text.')}>
             <input className={inputCls} value={s.hindiVoice} onChange={(e) => setS({ ...s, hindiVoice: e.target.value })} onBlur={() => void save({ hindiVoice: s.hindiVoice.trim() })} />
           </Field>
         </div>
-        <Field label={`Speed: ${s.speed.toFixed(2)}×`}>
-          <input type="range" min={0.75} max={1.5} step={0.05} value={s.speed} onChange={(e) => setS({ ...s, speed: Number(e.target.value) })} onPointerUp={() => void save({ speed: s.speed })} onKeyUp={() => void save({ speed: s.speed })} className="w-full" />
+        <Field label={t('Speed: {x}×', { x: s.speed.toFixed(2) })}>
+          <input type="range" min={SPEED_MIN} max={SPEED_MAX} step={0.25} value={s.speed} onChange={(e) => setS({ ...s, speed: Number(e.target.value) })} onPointerUp={() => void save({ speed: s.speed })} onKeyUp={() => void save({ speed: s.speed })} className="w-full" />
         </Field>
         {s.ttsProvider === 'browser' && (
           <button className={btnCls} onClick={preview}>
-            <Volume2 size={14} /> Preview voice
+            <Volume2 size={14} /> {t('Preview voice')}
           </button>
         )}
       </Card>
 
-      <Card title="Learner">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Teaching language" hint="Also switchable from the top bar. Applies from the next question.">
-            <select className={inputCls} value={teachingLanguage(s.language).code} onChange={(e) => void save({ language: e.target.value })}>
-              {TEACHING_LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.label} · {l.native}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Level">
+      <Card title={t('Learner')}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t('Level')}>
             <select className={inputCls} value={s.level} onChange={(e) => void save({ level: e.target.value as Settings['level'] })}>
               {LEVELS.map((l) => (
                 <option key={l} value={l}>
-                  {l}
+                  {t(l)}
                 </option>
               ))}
             </select>
           </Field>
-          <Field label="Voice input">
+          <Field label={t('Voice input')}>
             <select className={inputCls} value={s.sttProvider} onChange={(e) => void save({ sttProvider: e.target.value as Settings['sttProvider'] })}>
               {STT_PROVIDERS.map((p) => (
                 <option key={p} value={p}>
-                  {p === 'webspeech' ? 'Browser speech recognition' : p === 'whisper' ? 'Local whisper server' : 'Off (type only)'}
+                  {p === 'webspeech' ? t('Browser speech recognition') : p === 'whisper' ? t('Local whisper server') : t('Off (type only)')}
                 </option>
               ))}
             </select>
@@ -278,34 +294,34 @@ export default function SettingsView() {
         </div>
       </Card>
 
-      <Card title="Board">
+      <Card title={t('Board')}>
         <div className="flex flex-wrap gap-6">
-          <Field label="Theme">
+          <Field label={t('Theme')}>
             <select className={inputCls} value={s.theme} onChange={(e) => void save({ theme: e.target.value as Settings['theme'] })}>
-              <option value="chalkboard">Chalkboard</option>
-              <option value="whiteboard">Whiteboard</option>
+              <option value="chalkboard">{t('Chalkboard')}</option>
+              <option value="whiteboard">{t('Whiteboard')}</option>
             </select>
           </Field>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={s.captions} onChange={(e) => void save({ captions: e.target.checked })} /> Captions
+            <input type="checkbox" checked={s.captions} onChange={(e) => void save({ captions: e.target.checked })} /> {t('Captions')}
           </label>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={s.keepPlayingWhenHidden} onChange={(e) => void save({ keepPlayingWhenHidden: e.target.checked })} /> Keep playing in a background tab
+            <input type="checkbox" checked={s.keepPlayingWhenHidden} onChange={(e) => void save({ keepPlayingWhenHidden: e.target.checked })} /> {t('Keep playing in a background tab')}
           </label>
-          <label className="flex items-center gap-2 text-sm" title="Courses: while a class plays, the next class is written in the background so it starts instantly. Uses one extra generation ahead.">
-            <input type="checkbox" checked={s.prefetchNextClass} onChange={(e) => void save({ prefetchNextClass: e.target.checked })} /> Prepare the next course class in advance
+          <label className="flex items-center gap-2 text-sm" title={t('Courses: while a class plays, the next class is written in the background so it starts instantly. Uses one extra generation ahead.')}>
+            <input type="checkbox" checked={s.prefetchNextClass} onChange={(e) => void save({ prefetchNextClass: e.target.checked })} /> {t('Prepare the next course class in advance')}
           </label>
         </div>
       </Card>
 
-      <Card title="Pronunciations" hint="How the teacher should say words that voices get wrong, for example kubectl → cube control.">
+      <Card title={t('Pronunciations')} hint={t('How the teacher should say words that voices get wrong, for example kubectl → cube control.')}>
         <ul className="mb-3 space-y-2">
           {Object.entries(s.pronunciations).map(([w, say]) => (
             <li key={w} className="flex items-center gap-2 text-sm">
               <code className="rounded bg-[var(--app-bg)] px-2 py-1">{w}</code> → <span>{say}</span>
               <button
                 className="ml-auto text-[var(--muted)] hover:text-red-300"
-                aria-label={`Remove ${w}`}
+                aria-label={t('Remove {title}', { title: w })}
                 onClick={() => {
                   const next = { ...s.pronunciations };
                   delete next[w];
@@ -327,10 +343,10 @@ export default function SettingsView() {
             setNewWord(['', '']);
           }}
         >
-          <input className={inputCls} placeholder="word" maxLength={60} value={newWord[0]} onChange={(e) => setNewWord([e.target.value, newWord[1]])} />
-          <input className={inputCls} placeholder="say it as" maxLength={120} value={newWord[1]} onChange={(e) => setNewWord([newWord[0], e.target.value])} />
+          <input className={inputCls} placeholder={t('word')} maxLength={60} value={newWord[0]} onChange={(e) => setNewWord([e.target.value, newWord[1]])} />
+          <input className={inputCls} placeholder={t('say it as')} maxLength={120} value={newWord[1]} onChange={(e) => setNewWord([newWord[0], e.target.value])} />
           <button className={btnCls} type="submit">
-            <Plus size={14} /> Add
+            <Plus size={14} /> {t('Add')}
           </button>
         </form>
       </Card>

@@ -4,9 +4,11 @@ import { motion } from 'motion/react';
 import { ArrowRight, PartyPopper, Trophy } from 'lucide-react';
 import { nextClass, nextUnplannedSection, type CourseDetail } from '@liveai/protocol';
 import { classNumber } from './shared';
+import { useT } from '@/lib/i18n';
 
 /** Shown when a class finishes: the next class is one click away. */
 export function NextClassCard({ course, classId, onOpen, onOpenSection, onClose }: { course: CourseDetail; classId: string; onOpen: (id: string) => void; onOpenSection: (sectionId: string) => void; onClose: () => void }) {
+  const t = useT();
   const next = nextClass(course, classId);
   const nextSection = !next ? nextUnplannedSection(course, classId) : null;
   const allDone = course.classes.every((c) => c.completed);
@@ -20,7 +22,7 @@ export function NextClassCard({ course, classId, onOpen, onOpenSection, onClose 
     >
       <div className="mb-3 flex items-center gap-2 text-sm text-emerald-300">
         {next || nextSection ? <PartyPopper size={16} /> : <Trophy size={16} />}
-        {next || nextSection ? 'Class complete' : allDone ? 'Course complete. Well done!' : 'That was the last class in the plan'}
+        {next || nextSection ? t('Class complete') : allDone ? t('Course complete. Well done!') : t('That was the last class in the plan')}
         <span className="ml-auto text-xs text-[var(--muted)]">
           {course.completedCount}/{course.classCount}
         </span>
@@ -28,43 +30,43 @@ export function NextClassCard({ course, classId, onOpen, onOpenSection, onClose 
       {next ? (
         <>
           <div className="text-xs uppercase tracking-wide text-[var(--muted)]">
-            Up next · class {classNumber(course, next.id)}
-            {next.kind !== 'lesson' ? ` · ${next.kind}` : ''}
+            {t('Up next · class {n}', { n: classNumber(course, next.id) })}
+            {next.kind !== 'lesson' ? ` · ${t(next.kind)}` : ''}
           </div>
           <div className="mt-1 text-lg font-semibold leading-snug">{next.title}</div>
           {next.objectives.length > 0 && <div className="mt-1 line-clamp-2 text-sm text-[var(--muted)]">{next.objectives.join(' · ')}</div>}
           <div className="mt-4 flex items-center gap-2">
             <button onClick={() => onOpen(next.id)} className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2 font-semibold text-black hover:brightness-110">
-              Next class <ArrowRight size={16} />
+              {t('Next class')} <ArrowRight size={16} />
             </button>
-            <span className="text-xs text-[var(--muted)]">{next.state === 'ready' || next.state === 'generating' ? 'Ready to start' : `~${next.minutes} min`}</span>
+            <span className="text-xs text-[var(--muted)]">{next.state === 'ready' || next.state === 'generating' ? t('Ready to start') : `~${t('{n} min', { n: next.minutes })}`}</span>
             <button onClick={onClose} className="ml-auto text-xs text-[var(--muted)] hover:text-[var(--text)]">
-              Stay here
+              {t('Stay here')}
             </button>
           </div>
         </>
       ) : nextSection ? (
         <>
-          <div className="text-xs uppercase tracking-wide text-[var(--muted)]">Up next · new section</div>
+          <div className="text-xs uppercase tracking-wide text-[var(--muted)]">{t('Up next · new section')}</div>
           <div className="mt-1 text-lg font-semibold leading-snug">{nextSection.title}</div>
           {nextSection.summary && <div className="mt-1 line-clamp-2 text-sm text-[var(--muted)]">{nextSection.summary}</div>}
           <div className="mt-4 flex items-center gap-2">
             <button onClick={() => onOpenSection(nextSection.id)} className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2 font-semibold text-black hover:brightness-110">
-              Start section <ArrowRight size={16} />
+              {t('Start section')} <ArrowRight size={16} />
             </button>
-            <span className="text-xs text-[var(--muted)]">{nextSection.state === 'planning' ? 'Being prepared…' : 'Its classes are written first (a few seconds)'}</span>
+            <span className="text-xs text-[var(--muted)]">{nextSection.state === 'planning' ? t('Being prepared…') : t('Its classes are written first (a few seconds)')}</span>
             <button onClick={onClose} className="ml-auto text-xs text-[var(--muted)] hover:text-[var(--text)]">
-              Stay here
+              {t('Stay here')}
             </button>
           </div>
         </>
       ) : (
         <div className="flex items-center gap-2">
           <a href={`/courses/${course.id}`} className="rounded-xl border border-[var(--line)] px-4 py-2 text-sm hover:border-[var(--accent)]">
-            Course overview
+            {t('Course overview')}
           </a>
           <button onClick={onClose} className="ml-auto text-xs text-[var(--muted)] hover:text-[var(--text)]">
-            Close
+            {t('Close')}
           </button>
         </div>
       )}

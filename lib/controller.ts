@@ -1,5 +1,6 @@
 'use client';
 
+import { getUiLanguage, tr } from './i18n';
 import { io, type Socket } from 'socket.io-client';
 import {
   buildTimeline,
@@ -22,6 +23,8 @@ import {
   type SettingsPatch,
   type TimelineItem,
   teachingLanguage,
+  SPEED_MAX,
+  SPEED_MIN,
 } from '@liveai/protocol';
 import { fixtures, type FixtureId } from '@liveai/fixtures';
 import { AudioOut, TtsQueue, type TtsConfig } from './audio/tts';
@@ -85,7 +88,8 @@ export class TutorController {
       log: (m, d) => console.warn('[player]', m, d),
     });
     this.voice = new VoiceInput({
-      lang: () => get().settings.language,
+      // Hinglish is spoken Hindi with English words: Hindi speech recognition handles it best
+      lang: () => (teachingLanguage(get().settings.language).family === 'en' ? get().settings.language : 'hi-IN'),
       mode: () => get().settings.sttProvider,
       transcribe: async (blob, lang) => (await api.stt(blob, lang)).text,
       onPartial: (partial) => set((s) => ({ voice: { ...s.voice, partial } })),
@@ -118,6 +122,10 @@ export class TutorController {
     this.engine.warmAcks();
   }
 
+  get isDisposed() {
+    return this.disposed;
+  }
+
   dispose() {
     this.disposers.forEach((d) => d());
     this.disposed = true;
@@ -125,7 +133,9 @@ export class TutorController {
     this.socket?.disconnect();
     this.socket = null;
     this.localRun?.cancel();
-    this.engine.stop();
+    // the player belongs to the classroom page: once it closes, nothing plays (see engine.dispose)
+    this.engine.dispose();
+    this.audio.close();
   }
 
   private listen() {
@@ -242,7 +252,7 @@ export class TutorController {
       this.engine.load(get().timeline, { generating: true, autoplay: true });
       if (st.pausedLessonId) {
         const back = st.pausedLessonId;
-        notify('Saved the previous lesson to finish later.', 'info', { label: 'Open it', run: () => void this.openLesson(back, true) }, 10000);
+        notify(tr('Saved the previous lesson to finish later.'), 'info', { label: tr('Open it'), run: () => void this.openLesson(back, true) }, 10000);
       }
       set((x) => ({ libraryVersion: x.libraryVersion + 1 }));
       return;
@@ -327,10 +337,16 @@ export class TutorController {
     this.engine.asked({ followup: mode === 'followup', ack: true });
 
     if (s.source === 'local' || !this.socket?.connected) {
-      if (s.connection !== 'offline' && !this.socket?.connected) notify('Not connected to the tutor API; using the offline demo teacher.', 'warn');
+      if (s.connection !== 'offline' && !this.socket?.connected) notify(tr('Not connected to the tutor API; using the offline demo teacher.'), 'warn');
       return this.localAsk(finalText, mode);
     }
     this.socket.emit(WS.ask, { text: finalText, mode, position: mode === 'followup' ? this.position() : undefined, requestId: String(Date.now()) });
+  }
+
+  /** Ask once the tutor API is joined (a question passed in from the home page arrives before the socket connects). */
+  async askWhenReady(text: string) {
+    if (get().connection !== 'offline') await this.whenJoined();
+    if (!this.disposed) this.ask(text);
   }
 
   /** Start a fresh lesson on a new topic (ignores the current lesson). */
@@ -423,6 +439,7 @@ export class TutorController {
     this.localRun?.cancel();
     try {
       const { lesson, events } = await api.lesson(id);
+      if (this.disposed) return; // the classroom closed while this loaded
       const tl = buildTimeline(dedupeBySeq(events));
       set({ source: 'socket', lessonId: id, events: dedupeBySeq(events), timeline: tl, generating: lesson.status === 'generating', error: null });
       let startAt: Position | undefined;
@@ -433,10 +450,10 @@ export class TutorController {
       this.engine.load(tl, { generating: lesson.status === 'generating', startAt, autoplay: !!opts.autoplay });
       if (this.socket?.connected) this.socket.emit(WS.join, { sessionId: localStorage.getItem(SESSION_KEY) ?? undefined, lessonId: id, lastSeq: tl.lastSeq });
       if (lesson.status === 'incomplete') {
-        notify('This lesson was interrupted before it finished.', 'warn', { label: 'Continue generating', run: () => this.continueGenerating(id) }, 12000);
+        notify(tr('This lesson was interrupted before it finished.'), 'warn', { label: tr('Continue generating'), run: () => this.continueGenerating(id) }, 12000);
       }
     } catch (e) {
-      notify(`Could not open the lesson: ${(e as Error).message}`, 'error');
+      notify(tr('Could not open the lesson: {error}', { error: (e as Error).message }), 'error');
     }
   }
 
@@ -461,13 +478,14 @@ export class TutorController {
     try {
       course = await api.course(courseId);
     } catch (e) {
-      notify(`Could not open the course: ${(e as Error).message}`, 'error');
+      notify(tr('Could not open the course: {error}', { error: (e as Error).message }), 'error');
       return;
     }
+    if (this.disposed) return;
     const cls = classId ? course.classes.find((c) => c.id === classId) : (resumeClass(course) ?? course.classes[0]);
     if (!cls) {
       set({ course });
-      notify(course.status === 'planning' ? 'The plan is still being written.' : 'This course has no classes yet.', 'warn');
+      notify(course.status === 'planning' ? tr('The plan is still being written.') : tr('This course has no classes yet.'), 'warn');
       return;
     }
     this.localRun?.cancel();
@@ -477,19 +495,19 @@ export class TutorController {
     if (!(await this.whenJoined())) {
       if (this.disposed) return; // a controller thrown away (e.g. a dev double mount) stays quiet
       set({ openingClass: null });
-      notify('Courses need the tutor API, which is not reachable.', 'error');
+      notify(tr('Courses need the tutor API, which is not reachable.'), 'error');
       return;
     }
     let res: ClassOpenResult;
     try {
       res = await this.socket!.timeout(20000).emitWithAck(COURSE_WS.openClass, { courseId: course.id, classId: cls.id, regenerate: opts.regenerate });
     } catch {
-      res = { ok: false, code: 'timeout', message: 'The tutor API did not answer.' };
+      res = { ok: false, code: 'timeout', message: tr('The tutor API did not answer.') };
     }
-    if (get().classId !== cls.id) return; // another class was opened meanwhile
+    if (this.disposed || get().classId !== cls.id) return; // closed, or another class was opened meanwhile
     if (!res.ok) {
       set({ openingClass: null });
-      notify(res.message, 'error', { label: 'Retry', run: () => void this.openClass(course.id, cls.id) });
+      notify(res.message, 'error', { label: tr('Retry'), run: () => void this.openClass(course.id, cls.id) });
       return;
     }
     set({ classLessonId: res.lessonId });
@@ -516,7 +534,7 @@ export class TutorController {
         if (first) void this.openClass(w.courseId, first.id);
         else {
           set({ openingClass: null });
-          notify(m.error?.message ?? 'Could not write the classes of this section.', 'error', { label: 'Try again', run: () => void this.openSection(w.courseId, w.sectionId) });
+          notify(m.error?.message ?? tr('Could not write the classes of this section.'), 'error', { label: tr('Try again'), run: () => void this.openSection(w.courseId, w.sectionId) });
         }
       }
     });
@@ -526,9 +544,9 @@ export class TutorController {
 
   /** Write a section's classes now (from the Course tab). */
   async prepareSection(courseId: string, sectionId: string) {
-    if (!(await this.whenJoined())) return this.disposed ? undefined : notify('Courses need the tutor API, which is not reachable.', 'error');
+    if (!(await this.whenJoined())) return this.disposed ? undefined : notify(tr('Courses need the tutor API, which is not reachable.'), 'error');
     const r = await this.socket!.timeout(15000).emitWithAck(COURSE_WS.section, { courseId, sectionId }).catch(() => null);
-    if (!r?.ok) notify(r?.message ?? 'The tutor API did not answer.', 'error');
+    if (!r?.ok) notify(r?.message ?? tr('The tutor API did not answer.'), 'error');
     void this.refreshCourse();
   }
 
@@ -564,7 +582,7 @@ export class TutorController {
 
   private syncUrl(courseId?: string, classId?: string) {
     if (typeof window === 'undefined') return;
-    const url = courseId ? `/?course=${encodeURIComponent(courseId)}&class=${encodeURIComponent(classId ?? '')}` : '/';
+    const url = courseId ? `/learn?course=${encodeURIComponent(courseId)}&class=${encodeURIComponent(classId ?? '')}` : '/learn';
     if (window.location.pathname + window.location.search !== url) window.history.replaceState(null, '', url);
   }
 
@@ -607,11 +625,11 @@ export class TutorController {
   private localAsk(text: string, mode: 'new' | 'followup') {
     const s = get();
     if (mode === 'new' || !s.lessonId) {
-      const pick = teachingLanguage(s.settings.language).code === 'hi-IN' ? 'dns-hi' : pickFixture(text);
+      const pick = teachingLanguage(s.settings.language).family !== 'en' ? 'dns-hi' : pickFixture(text);
       return this.startDemo(pick);
     }
     const isChat = /^(hi|hello|hey|thanks|thank you|how are you)/i.test(text);
-    const hindi = teachingLanguage(s.settings.language).code === 'hi-IN';
+    const hindi = teachingLanguage(s.settings.language).family !== 'en';
     const fx = isChat ? fixtures['chat-hello'] : fixtures[hindi ? 'aside-hi' : 'aside-why'];
     const tl = s.timeline;
     const existing = {
@@ -663,7 +681,8 @@ export class TutorController {
       hindiVoice: s.hindiVoice,
       speed: s.speed,
       // a lesson is spoken in the language it was taught in; otherwise the selected language
-      lang: teachingLanguage(get().timeline.start?.language ?? s.language).code,
+      // (the voice language for text without Devanagari: Indian English for Hinglish's romanized board text)
+      lang: teachingLanguage(get().timeline.start?.language ?? s.language).speech,
       pronunciations: s.pronunciations,
       muted: get().muted,
     };
@@ -688,7 +707,7 @@ export class TutorController {
       try {
         set({ settings: { ...DEFAULT_SETTINGS, ...(await api.saveSettings(patch)) } });
       } catch (e) {
-        notify(`Settings not saved on the server: ${(e as Error).message}`, 'warn');
+        notify(tr('Settings not saved on the server: {error}', { error: (e as Error).message }), 'warn');
       }
     }
   }
@@ -699,14 +718,10 @@ export class TutorController {
     if (lang.code === teachingLanguage(get().settings.language).code) return;
     void this.updateSettings({ language: lang.code });
     const playing = !!get().timeline.start;
+    // the message is app text, so it is in the app language whatever the teaching language
+    const language = getUiLanguage() === 'hi' ? lang.native : lang.label;
     notify(
-      lang.code === 'hi-IN'
-        ? playing
-          ? 'अब से शिक्षक हिन्दी में पढ़ाएँगे (अगले सवाल से)।'
-          : 'शिक्षक हिन्दी में पढ़ाएँगे।'
-        : playing
-          ? 'The teacher will speak English from your next question.'
-          : 'The teacher will teach in English.',
+      playing ? tr('The teacher will teach in {language} from your next question.', { language }) : tr('The teacher will teach in {language}.', { language }),
       'info',
       undefined,
       3000,
@@ -717,14 +732,18 @@ export class TutorController {
     const muted = !get().muted;
     set({ muted });
     this.engine.speedChanged(); // restart the current chunk with (or without) sound
-    notify(muted ? 'Muted: captions only' : 'Sound on', 'info', undefined, 1500);
+    notify(muted ? tr('Muted: captions only') : tr('Sound on'), 'info', undefined, 1500);
   }
 
   setSpeed(speed: number) {
-    const v = Math.round(Math.max(0.75, Math.min(1.5, speed)) * 100) / 100;
+    const v = Math.round(Math.max(SPEED_MIN, Math.min(SPEED_MAX, speed)) * 100) / 100;
+    if (Math.abs(v - get().settings.speed) < 0.001) {
+      notify(tr('Speed {x}×', { x: v }), 'info', undefined, 1500); // already at the limit
+      return;
+    }
     void this.updateSettings({ speed: v });
     this.engine.speedChanged();
-    notify(`Speed ${v}×`, 'info', undefined, 1500);
+    notify(tr('Speed {x}×', { x: v }), 'info', undefined, 1500);
   }
 }
 

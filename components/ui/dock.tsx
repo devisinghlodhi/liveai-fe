@@ -1,15 +1,105 @@
 'use client';
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Captions as CaptionsIcon, ChevronLeft, ChevronRight, Loader2, Pause, Play, RotateCcw, Square, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { Captions as CaptionsIcon, Check, ChevronLeft, ChevronRight, Loader2, Pause, Play, RotateCcw, Square, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import type { Timeline } from '@liveai/protocol';
 import type { EngineSnapshot } from '@/lib/player/engine';
 import { InputBar, Scrubber } from './controls';
+import { useT } from '@/lib/i18n';
 
-/** Speeds the single speed button steps through. */
-const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
-export const nextSpeed = (s: number) => SPEEDS.find((x) => x > s + 0.01) ?? SPEEDS[0];
+/** Playback speeds offered in the speed menu (the keyboard + / − steps by 0.25 within the same range). */
+export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const fmtSpeed = (v: number) => `${Number.isInteger(v) ? v.toFixed(1) : v}×`;
+
+/** The speed button: opens a small menu above it, like a video player's speed menu. */
+function SpeedMenu({ speed, onSpeed, onOpenChange }: { speed: number; onSpeed: (v: number) => void; onOpenChange: (open: boolean) => void }) {
+  const t = useT();
+  const [open, setOpenState] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const setOpen = useCallback(
+    (v: boolean) => {
+      setOpenState(v);
+      onOpenChange(v);
+    },
+    [onOpenChange],
+  );
+  useEffect(() => {
+    if (!open) return;
+    // focus the current speed so arrow keys work straight away
+    list.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+    const onDown = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [open, setOpen]);
+  // closing on unmount keeps the dock from staying pinned
+  useEffect(() => () => onOpenChange(false), [onOpenChange]);
+
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      setOpen(false);
+      root.current?.querySelector<HTMLButtonElement>('button')?.focus();
+      return;
+    }
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    e.stopPropagation();
+    const items = [...(list.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
+    const i = items.indexOf(document.activeElement as HTMLButtonElement);
+    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+  };
+
+  return (
+    <div ref={root} className="relative shrink-0" onKeyDown={onKey}>
+      <button
+        className={`h-9 rounded-full px-2.5 text-sm font-medium tabular-nums text-[var(--text)] hover:bg-white/10 ${open ? 'bg-white/10' : ''}`}
+        onClick={() => setOpen(!open)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={t('Speed (+ / − keys)')}
+        aria-label={t('Speed (+ / − keys)')}
+      >
+        {fmtSpeed(speed)}
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            ref={list}
+            role="menu"
+            aria-label={t('Playback speed')}
+            className="absolute bottom-full right-0 mb-2 w-36 rounded-xl border border-white/10 bg-[var(--panel)] p-1 shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
+            initial={{ opacity: 0, y: 6, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.97 }}
+            transition={{ duration: 0.14 }}
+          >
+            <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-[var(--muted)]">{t('Playback speed')}</div>
+            {[...SPEEDS].reverse().map((v) => {
+              const active = Math.abs(v - speed) < 0.01;
+              return (
+                <button
+                  key={v}
+                  role="menuitemradio"
+                  aria-checked={active}
+                  onClick={() => {
+                    if (!active) onSpeed(v);
+                    setOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm tabular-nums outline-none hover:bg-white/10 focus-visible:bg-white/10 ${active ? 'font-semibold text-[var(--accent)]' : 'text-[var(--text)]'}`}
+                >
+                  <span>{v === 1 ? t('Normal') : fmtSpeed(v)}</span>
+                  {active && <Check size={14} aria-hidden />}
+                </button>
+              );
+            })}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 /**
  * Video-player style auto-hide: awake on pointer movement over `area` or any key, asleep after `delay` ms,
@@ -68,6 +158,8 @@ export interface DockProps {
   onNext: () => void;
   onRestart: () => void;
   onSpeed: (speed: number) => void;
+  /** A menu in the dock opened or closed (the dock stays up while one is open). */
+  onMenu: (open: boolean) => void;
   onCaptions: () => void;
   onCancel: () => void;
   onStop: () => void;
@@ -80,6 +172,7 @@ export interface DockProps {
 
 /** The floating player: a small pill (play, mic, type) while watching, the full controls on demand. */
 export function PlayerDock(p: DockProps) {
+  const t = useT();
   const reduce = useReducedMotion();
   const st = p.player.status;
   const playing = st === 'playing' || st === 'buffering';
@@ -94,8 +187,8 @@ export function PlayerDock(p: DockProps) {
       className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--text)] text-black transition hover:scale-105 disabled:opacity-30"
       onClick={p.onToggle}
       disabled={!p.hasLesson}
-      aria-label={playing ? 'Pause (K)' : 'Play (K)'}
-      title={playing ? 'Pause (K)' : 'Play (K)'}
+      aria-label={playing ? t('Pause (K)') : t('Play (K)')}
+      title={playing ? t('Pause (K)') : t('Play (K)')}
     >
       {st === 'thinking' ? <Loader2 className="animate-spin" size={18} /> : playing ? <Pause size={18} /> : <Play size={18} className="ml-0.5" />}
     </button>
@@ -144,17 +237,17 @@ export function PlayerDock(p: DockProps) {
 
           <div className={`flex items-center ${full ? 'flex-wrap gap-1 sm:flex-nowrap' : 'gap-1.5'}`}>
             {full && (
-              <button className={btn} onClick={p.onPrev} disabled={!p.hasLesson} aria-label="Previous step (J)" title="Previous step (J)">
+              <button className={btn} onClick={p.onPrev} disabled={!p.hasLesson} aria-label={t('Previous step (J)')} title={t('Previous step (J)')}>
                 <ChevronLeft size={20} />
               </button>
             )}
             {playBtn}
             {full && (
               <>
-                <button className={btn} onClick={p.onNext} disabled={!p.hasLesson} aria-label="Next step (L)" title="Next step (L)">
+                <button className={btn} onClick={p.onNext} disabled={!p.hasLesson} aria-label={t('Next step (L)')} title={t('Next step (L)')}>
                   <ChevronRight size={20} />
                 </button>
-                <button className={btn} onClick={p.onRestart} disabled={!p.hasLesson} aria-label="Restart" title="Restart from the beginning">
+                <button className={btn} onClick={p.onRestart} disabled={!p.hasLesson} aria-label={t('Restart')} title={t('Restart from the beginning')}>
                   <RotateCcw size={15} />
                 </button>
               </>
@@ -178,19 +271,17 @@ export function PlayerDock(p: DockProps) {
 
             {full && (
               <>
-                <button className="h-9 shrink-0 rounded-full px-2.5 text-sm font-medium tabular-nums text-[var(--text)] hover:bg-white/10" onClick={() => p.onSpeed(nextSpeed(p.speed))} title="Speed (+ / − keys)" aria-label={`Speed ${p.speed}×, click to change`}>
-                  {Number.isInteger(p.speed) ? p.speed.toFixed(1) : p.speed}×
-                </button>
-                <button className={`${btn} ${p.captions ? '!text-[var(--accent)]' : ''}`} onClick={p.onCaptions} aria-label="Captions (C)" title="Captions (C)">
+                <SpeedMenu speed={p.speed} onSpeed={p.onSpeed} onOpenChange={p.onMenu} />
+                <button className={`${btn} ${p.captions ? '!text-[var(--accent)]' : ''}`} onClick={p.onCaptions} aria-label={t('Captions (C)')} title={t('Captions (C)')}>
                   <CaptionsIcon size={18} />
                 </button>
                 {p.generating && (
-                  <button className={btn} onClick={p.onCancel} aria-label="Stop generating" title="Stop generating the rest of this lesson">
+                  <button className={btn} onClick={p.onCancel} aria-label={t('Stop generating')} title={t('Stop generating the rest of this lesson')}>
                     <X size={16} />
                   </button>
                 )}
                 {(playing || st === 'paused' || st === 'resumePrompt') && (
-                  <button className={btn} onClick={p.onStop} aria-label="Stop" title="Stop">
+                  <button className={btn} onClick={p.onStop} aria-label={t('Stop')} title={t('Stop')}>
                     <Square size={13} />
                   </button>
                 )}
