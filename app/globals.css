@@ -385,6 +385,26 @@ body::after {
   to { transform: translateX(60%); }
 }
 
+/* ---- Handwriting: text written on left to right (WriteOn.tsx) ---- */
+@property --write {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 110%;
+}
+.write-on {
+  display: inline-block;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--write) - 8%), transparent var(--write));
+  mask-image: linear-gradient(90deg, #000 calc(var(--write) - 8%), transparent var(--write));
+  animation: write-on var(--write-dur, 1s) cubic-bezier(0.45, 0.05, 0.4, 1) var(--write-delay, 0s) both;
+}
+@keyframes write-on {
+  from { --write: -2%; }
+  to { --write: 110%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .write-on { animation: none; -webkit-mask-image: none; mask-image: none; }
+}
+
 /* ---- Page transitions (React <ViewTransition>, see PageTransition.tsx) ---- */
 ::view-transition-old(.page) {
   animation: vt-out 160ms var(--ease-in-out) both;

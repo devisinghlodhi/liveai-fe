@@ -8,6 +8,7 @@ import { boardWords, stripCuesForFallback } from './util';
 import { StageContext, useStage, type StageCtx } from './context';
 import { ASIDE_INNER, flowRects, slotRects, STAGE_H, STAGE_W, type Rect } from './layout';
 import { FitBox } from './FitBox';
+import { WriteOn } from './WriteOn';
 import { registry, StepBoundary } from './registry';
 import { RoughArrow, RoughShape } from './rough';
 import { meterHub } from '@/lib/ui/meter';
@@ -170,7 +171,7 @@ function BoardContent({ board, area, narrationOf, hideTitle }: { board: BoardSta
       {hasTitle && (
         <motion.div key={board.sceneId} className="absolute left-[70px] top-[30px] flex items-center gap-4" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5 }}>
           <motion.span className="h-[46px] w-[7px] rounded-full bg-[var(--hl)]" initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ duration: 0.4, delay: 0.1 }} />
-          <span className="font-chalk text-[56px] leading-none text-[var(--ink)]">{board.sceneTitle}</span>
+          <WriteOn text={board.sceneTitle!} className="font-chalk text-[56px] leading-none text-[var(--ink)]" delay={0.25} />
         </motion.div>
       )}
       <AnimatePresence mode="popLayout">
@@ -186,10 +187,10 @@ function BoardContent({ board, area, narrationOf, hideTitle }: { board: BoardSta
               data-c={entry.c}
               className="absolute"
               style={{ left: r.x, top: r.y, width: r.w, height: r.h, willChange: 'opacity, transform' }}
-              initial={cards ? { opacity: 0, x: 120 } : { opacity: 0 }}
-              animate={{ opacity: dimmed ? 0.55 : 1, x: 0, left: r.x, top: r.y, width: r.w, height: r.h }}
+              initial={cards ? { opacity: 0, x: 120 } : { opacity: 0, y: 18, filter: 'blur(6px)' }}
+              animate={{ opacity: dimmed ? 0.55 : 1, x: 0, y: 0, filter: 'blur(0px)', left: r.x, top: r.y, width: r.w, height: r.h }}
               exit={cards ? { opacity: 0, x: -120 } : { opacity: 0, transition: { duration: 0.25 } }}
-              transition={{ duration: 0.4 }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1], left: { duration: 0.6, ease: [0.65, 0, 0.35, 1] }, top: { duration: 0.6, ease: [0.65, 0, 0.35, 1] }, width: { duration: 0.6, ease: [0.65, 0, 0.35, 1] }, height: { duration: 0.6, ease: [0.65, 0, 0.35, 1] } }}
             >
               <StepBoundary stepId={entry.stepId} box={r} fallbackText={stripCuesForFallback(narrationOf(entry.stepId))}>
                 <FitBox box={r}>
@@ -257,17 +258,7 @@ function Annotations({ board, pointerRef, measure, area }: { board: BoardState; 
         })}
       </svg>
       <AnimatePresence>
-        {pointer && (
-          <motion.div
-            key="pointer"
-            className="pointer-events-none absolute h-5 w-5 rounded-full"
-            style={{ background: 'var(--hl)', boxShadow: '0 0 18px 6px color-mix(in srgb, var(--hl) 55%, transparent)' }}
-            initial={{ opacity: 0, left: pointer.x + pointer.w / 2 - 10, top: pointer.y + pointer.h / 2 - 10 }}
-            animate={{ opacity: 0.9, left: pointer.x + Math.min(pointer.w - 10, pointer.w / 2 + 30), top: pointer.y + Math.min(pointer.h - 6, pointer.h / 2 + 18) }}
-            exit={{ opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 120, damping: 18 }}
-          />
-        )}
+        {pointer && pointerRef && <Pen at={pointer} target={`${pointerRef.stepId}/${pointerRef.target}`} />}
       </AnimatePresence>
     </>
   );
@@ -408,5 +399,52 @@ function BufferingShimmer() {
       </span>
       <span className="font-hand">{words.drawing}</span>
     </div>
+  );
+}
+
+/**
+ * The teacher's pen: it glides to whatever is being talked about and taps it (a small ripple) when it lands,
+ * the way a teacher points at the board, resting where it does not cover the words.
+ */
+function Pen({ at, target }: { at: Rect; target: string }) {
+  const { instant, reducedMotion } = useStage();
+  // a row (a line of code, a bullet) is pointed at from its right end, anything else just off its centre
+  const row = at.w > at.h * 4;
+  const x = row ? at.x + at.w - 14 : at.x + Math.min(at.w - 8, at.w / 2 + 24);
+  const y = row ? at.y + at.h / 2 : at.y + Math.min(at.h - 4, at.h / 2 + 14);
+  const still = instant || reducedMotion;
+  return (
+    <>
+      <motion.div
+        key="pen"
+        className="pointer-events-none absolute left-0 top-0"
+        initial={{ opacity: 0, x, y: y + 24 }}
+        animate={{ opacity: 1, x, y }}
+        exit={{ opacity: 0 }}
+        transition={still ? { duration: 0 } : { type: 'spring', stiffness: 140, damping: 20, mass: 0.9 }}
+        aria-hidden
+      >
+        {/* the tip is the element's origin */}
+        <svg width="74" height="74" viewBox="0 0 74 74" className="absolute -left-[3px] -top-[3px] overflow-visible drop-shadow-[0_6px_10px_rgba(0,0,0,0.45)]">
+          <g transform="rotate(-35 4 4)">
+            <path d="M4 4 L14 -2 L14 10 Z" fill="var(--ink)" />
+            <rect x="14" y="-3" width="46" height="14" rx="4" fill="var(--hl)" />
+            <rect x="14" y="-3" width="9" height="14" fill="color-mix(in srgb, var(--hl) 70%, black)" />
+            <rect x="52" y="-3" width="8" height="14" rx="3" fill="color-mix(in srgb, var(--ink) 80%, transparent)" />
+          </g>
+        </svg>
+      </motion.div>
+      {!still && (
+        <motion.span
+          key={`tap-${target}`}
+          className="pointer-events-none absolute rounded-full border-2 border-[var(--hl)]"
+          style={{ left: x - 18, top: y - 18, width: 36, height: 36 }}
+          initial={{ opacity: 0.9, scale: 0.3 }}
+          animate={{ opacity: 0, scale: 1.6 }}
+          transition={{ duration: 0.7, delay: 0.35, ease: 'easeOut' }}
+          aria-hidden
+        />
+      )}
+    </>
   );
 }
