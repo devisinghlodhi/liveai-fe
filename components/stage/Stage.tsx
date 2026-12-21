@@ -12,6 +12,7 @@ import { WriteOn } from './WriteOn';
 import { registry, StepBoundary } from './registry';
 import { RoughArrow, RoughShape } from './rough';
 import { meterHub } from '@/lib/ui/meter';
+import { isTurned, readRect } from '@/lib/ui/rect';
 
 export interface StageProps {
   board: BoardState;
@@ -226,10 +227,11 @@ function useTargetRects(wrapper: React.RefObject<HTMLDivElement | null>, board: 
       if (!step) return null;
       const el = ref.target ? (step.querySelector(`[data-target="${CSS.escape(ref.target)}"]`) ?? (step.querySelector('iframe') ? step : null)) : step;
       if (!el) return null;
-      const wr = root.getBoundingClientRect();
+      const turned = isTurned(root);
+      const wr = readRect(root, turned);
       const k = wr.width / area.w;
       // the whole item: hug what is drawn (a note card, a picture), not the empty slot around it
-      const r = el === step ? drawnBounds(step) : el.getBoundingClientRect();
+      const r = el === step ? drawnBounds(step, turned) : readRect(el, turned);
       if (!r.width && !r.height) return null;
       return { x: (r.left - wr.left) / k, y: (r.top - wr.top) / k, w: r.width / k, h: r.height / k };
     };
@@ -441,15 +443,15 @@ function Pointer({ at, target }: { at: Rect; target: string }) {
 }
 
 /** The union of what is actually drawn inside a board item (wrappers as big as the slot are skipped). */
-function drawnBounds(step: HTMLElement): DOMRect {
-  const box = step.getBoundingClientRect();
+function drawnBounds(step: HTMLElement, turned: boolean): DOMRect {
+  const box = readRect(step, turned);
   let x0 = Infinity,
     y0 = Infinity,
     x1 = -Infinity,
     y1 = -Infinity;
   for (const node of step.querySelectorAll<Element>('*')) {
     if (node.closest('svg') && node.tagName.toLowerCase() !== 'svg') continue;
-    const r = node.getBoundingClientRect();
+    const r = readRect(node, turned);
     if (!r.width || !r.height) continue;
     if (r.width >= box.width - 4 && r.height >= box.height - 4) continue; // a slot-sized wrapper
     x0 = Math.min(x0, r.left);

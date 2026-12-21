@@ -34,7 +34,7 @@ export function CoursePanel({ course, classId, opening, onOpen, onOpenSection }:
           const done = classes.filter((c) => c.completed).length;
           return (
             <div key={sec.id}>
-              <button onClick={() => toggle(sec.id)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--panel-2)]">
+              <button onClick={() => toggle(sec.id)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left pointer-coarse:py-2.5 hover:bg-[var(--panel-2)]">
                 {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                 <span className="min-w-0 flex-1 truncate font-medium">
                   {si + 1}. {sec.title}
@@ -67,7 +67,7 @@ export function CoursePanel({ course, classId, opening, onOpen, onOpenSection }:
                           onClick={() => onOpen(c.id)}
                           disabled={opening === c.id}
                           title={!prereqDone(c.prereq) ? t('Builds on earlier classes you have not finished yet') : c.objectives.join(' · ')}
-                          className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left ${current ? 'bg-[var(--panel-2)] text-[var(--accent)]' : 'hover:bg-[var(--panel-2)]'}`}
+                          className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left pointer-coarse:py-2.5 ${current ? 'bg-[var(--panel-2)] text-[var(--accent)]' : 'hover:bg-[var(--panel-2)]'}`}
                         >
                           <ClassIcon cls={c} current={current} />
                           <span className="min-w-0 flex-1 truncate">{c.title}</span>

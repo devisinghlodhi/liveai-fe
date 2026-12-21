@@ -389,7 +389,7 @@ export default function SettingsView() {
             <li key={w} className="flex items-center gap-2 text-sm">
               <code className="rounded bg-[var(--app-bg)] px-2 py-1">{w}</code> → <span>{say}</span>
               <button
-                className="ml-auto text-[var(--muted)] hover:text-red-300"
+                className="ml-auto text-[var(--muted)] hover:text-red-300 pointer-coarse:p-3"
                 aria-label={t('Remove {title}', { title: w })}
                 onClick={() => {
                   const next = { ...s.pronunciations };
@@ -403,7 +403,7 @@ export default function SettingsView() {
           ))}
         </ul>
         <form
-          className="flex gap-2"
+          className="flex gap-2 max-sm:flex-col"
           onSubmit={(e) => {
             e.preventDefault();
             const [w, say] = [newWord[0].trim(), newWord[1].trim()];

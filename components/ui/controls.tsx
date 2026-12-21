@@ -7,16 +7,19 @@ import {
   Send,
   X,
 } from 'lucide-react';
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import type { CheckItem, Timeline } from '@liveai/protocol';
 import type { EngineSnapshot } from '@/lib/player/engine';
 import { dismissNotice, useTutor, type Notice } from '@/lib/store';
 import { useT } from '@/lib/i18n';
+import { fractionAt } from '@/lib/ui/rect';
+import { useTouch } from '@/lib/ui/viewport';
 import { boardWords } from '../stage/util';
 
 /* ---------------------------------------------------------------- captions */
 
-export function Captions({ player, show }: { player: EngineSnapshot; show: boolean }) {
+/** `inline`: under the board on an upright phone; `small`: over the board on a sideways one. */
+export function Captions({ player, show, size = 'normal' }: { player: EngineSnapshot; show: boolean; size?: 'normal' | 'small' | 'inline' }) {
   const cap = player.caption;
   const [, force] = useState(0);
   const active = player.status === 'playing' && !!cap;
@@ -38,8 +41,14 @@ export function Captions({ player, show }: { player: EngineSnapshot; show: boole
   const progress = cap && active ? Math.min(1, (Date.now() - cap.startedAt) / Math.max(1, cap.durationMs)) : 1;
   const current = Math.floor(progress * words.length);
   return (
-    <div className="flex justify-center px-6" aria-live="polite" aria-atomic="true">
-      <p className="max-w-4xl rounded-2xl border border-white/10 bg-black/55 px-5 py-2 text-center text-lg leading-snug shadow-[0_10px_40px_-12px_rgba(0,0,0,0.8)] backdrop-blur-md">
+    <div className={`flex justify-center ${size === 'normal' ? 'px-6' : 'px-4'}`} aria-live="polite" aria-atomic="true">
+      <p
+        className={
+          size === 'inline'
+            ? 'text-center text-[15px] leading-snug'
+            : `rounded-2xl border border-white/10 bg-black/55 text-center leading-snug shadow-[0_10px_40px_-12px_rgba(0,0,0,0.8)] backdrop-blur-md ${size === 'small' ? 'max-w-[86%] px-3 py-1 text-sm' : 'max-w-4xl px-5 py-2 text-lg'}`
+        }
+      >
         {words.map((w, i) => (
           // karaoke: said words are bright, the word being said glows, the rest waits dimmed
           <span
@@ -99,7 +108,8 @@ export function MicButton({ ask, onPttDown, onPttUp }: { ask: Ask; onPttDown: ()
       }}
       onPointerUp={onPttUp}
       onPointerCancel={onPttUp}
-      className={`relative flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-full transition ${ask.listening ? 'bg-red-500 text-white' : 'bg-white/10 text-[var(--text)] hover:bg-white/20'} disabled:opacity-40`}
+      onContextMenu={(e) => e.preventDefault()} // a long press is talking, not a menu
+      className={`relative flex h-10 w-10 shrink-0 touch-none select-none [-webkit-touch-callout:none] items-center justify-center rounded-full transition ${ask.listening ? 'bg-red-500 text-white' : 'bg-white/10 text-[var(--text)] hover:bg-white/20'} disabled:opacity-40`}
     >
       <Mic size={18} />
       {ask.listening && <span className="absolute inset-0 animate-ping rounded-full bg-red-500/40" />}
@@ -128,6 +138,7 @@ export function KeyboardButton({ ask, active }: { ask: Ask; active: boolean }) {
 /** The text row: always mounted (so `/` can focus it and a draft survives), shown by the dock when open. */
 export function AskField({ ask, inputRef, canNew, tabbable, onClose }: { ask: Ask; inputRef: RefObject<HTMLInputElement | null>; canNew: boolean; tabbable: boolean; onClose: () => void }) {
   const t = useT();
+  const touch = useTouch();
   const { text, listening } = ask;
   return (
     <div className="flex items-center gap-1.5 rounded-full bg-black/25 p-1">
@@ -143,14 +154,15 @@ export function AskField({ ask, inputRef, canNew, tabbable, onClose }: { ask: As
           if (e.key === 'Enter') ask.send(e.shiftKey);
           e.stopPropagation();
         }}
-        placeholder={ask.status === 'checking' ? t('Type your answer…') : t('Ask anything… (hold Space to talk)')}
+        placeholder={ask.status === 'checking' ? t('Type your answer…') : touch ? t('Ask anything…') : t('Ask anything… (hold Space to talk)')}
+        enterKeyHint="send"
         onKeyUp={(e) => {
           if (e.key === 'Escape') {
             e.currentTarget.blur();
             onClose();
           }
         }}
-        className={`h-10 min-w-0 flex-1 bg-transparent px-3 text-[15px] outline-none placeholder:text-[var(--muted)] ${listening ? 'italic text-[var(--muted)]' : ''}`}
+        className={`h-10 min-w-0 flex-1 bg-transparent px-3 text-[15px] outline-none pointer-coarse:text-base placeholder:text-[var(--muted)] ${listening ? 'italic text-[var(--muted)]' : ''}`}
       />
       {canNew && text.trim() && (
         <button tabIndex={tabbable ? 0 : -1} onClick={() => ask.send(true)} title={t('Start a new lesson on this (Shift+Enter)')} className="h-10 shrink-0 rounded-full px-3 text-sm text-[var(--muted)] hover:bg-white/10">
@@ -199,16 +211,64 @@ export function Scrubber({ timeline, player, onSeek }: { timeline: Timeline; pla
   );
 }
 
+/** A progress bar to drag with a finger: the step bars of the desktop scrubber are too thin to hit. */
+export function SeekBar({ timeline, player, onSeek }: { timeline: Timeline; player: EngineSnapshot; onSeek: (index: number) => void }) {
+  const t = useT();
+  const bar = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<number | null>(null);
+  const items = timeline.items;
+  const last = Math.max(1, items.length - 1);
+  const current = player.track === 'main' ? player.pos.index : (player.mainPos?.index ?? 0);
+  const at = drag ?? Math.min(current, last);
+  const pick = (e: PointerEvent) => Math.round(fractionAt(bar.current!, e.clientX, e.clientY) * last);
+  const onKey = (e: KeyboardEvent) => {
+    const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    onSeek(Math.min(last, Math.max(0, to)));
+  };
+  return (
+    <div
+      className="relative flex h-8 cursor-pointer touch-none items-center"
+      role="slider"
+      tabIndex={0}
+      aria-label={t('Lesson position')}
+      aria-valuemin={0}
+      aria-valuemax={last}
+      aria-valuenow={at}
+      onKeyDown={onKey}
+      onPointerDown={(e) => {
+        if (!items.length) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDrag(pick(e));
+      }}
+      onPointerMove={(e) => drag !== null && setDrag(pick(e))}
+      onPointerUp={(e) => {
+        if (drag === null) return;
+        setDrag(null);
+        onSeek(pick(e));
+      }}
+      onPointerCancel={() => setDrag(null)}
+    >
+      <div ref={bar} className="relative h-1.5 w-full rounded-full bg-white/12">
+        <div className="absolute inset-y-0 left-0 rounded-full bg-[var(--accent)]" style={{ width: `${(at / last) * 100}%` }} />
+        {items.map((it, i) => it.kind === 'step' && it.sceneStart && i > 0 && <span key={it.key} className="absolute inset-y-0 w-0.5 bg-[var(--app-bg)]" style={{ left: `${(i / last) * 100}%` }} aria-hidden />)}
+        <span className={`absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--accent)] shadow transition-transform ${drag !== null ? 'scale-125' : ''}`} style={{ left: `${(at / last) * 100}%` }} aria-hidden />
+      </div>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------ check card */
 
 /** Part of the class, so its words follow the lesson's teaching language (not the app language). */
-export function CheckCard({ check, result, language, onAnswer, onSkip }: { check: CheckItem; result: EngineSnapshot['checkResult']; language?: string | null; onAnswer: (a: string) => void; onSkip: () => void }) {
+export function CheckCard({ check, result, language, onAnswer, onSkip, compact }: { /** in screen pixels beside the board, not on it: phones shrink the board too much to read or tap */ compact?: boolean; check: CheckItem; result: EngineSnapshot['checkResult']; language?: string | null; onAnswer: (a: string) => void; onSkip: () => void }) {
   const [typed, setTyped] = useState('');
   const w = boardWords(language);
   const c = check.check;
   return (
     <motion.div
-      className={`absolute inset-x-0 bottom-[190px] mx-auto w-[980px] rounded-3xl border-2 bg-[color-mix(in_srgb,var(--board)_92%,black)] p-8 text-[var(--ink)] shadow-2xl backdrop-blur-md transition-[border-color,box-shadow] duration-500 ${
+      className={`${compact ? 'relative w-full max-w-xl rounded-2xl p-4' : 'absolute inset-x-0 bottom-[190px] mx-auto w-[980px] rounded-3xl p-8'} border-2 bg-[color-mix(in_srgb,var(--board)_92%,black)] text-[var(--ink)] shadow-2xl backdrop-blur-md transition-[border-color,box-shadow] duration-500 ${
         result ? (result.correct ? 'border-[var(--c3)] shadow-[0_0_60px_-10px_var(--c3)]' : 'border-[var(--c2)]') : 'border-[color-mix(in_srgb,var(--c1)_70%,transparent)] shadow-[0_0_50px_-18px_var(--c1)]'
       }`}
       initial={{ y: 40, opacity: 0, scale: 0.98 }}
@@ -216,13 +276,13 @@ export function CheckCard({ check, result, language, onAnswer, onSkip }: { check
       exit={{ y: 40, opacity: 0, scale: 0.98 }}
       transition={{ type: 'spring', stiffness: 380, damping: 30, x: { duration: 0.45 } }}
     >
-      {result?.correct && <Sparkles />}
-      <div className="font-chalk mb-1 text-[30px] text-[var(--c1)]">{w.quickCheck}</div>
-      <div className="font-hand mb-5 text-[36px] leading-tight">{c.question}</div>
+      {result?.correct && !compact && <Sparkles />}
+      <div className={`font-chalk text-[var(--c1)] ${compact ? 'text-xl' : 'mb-1 text-[30px]'}`}>{w.quickCheck}</div>
+      <div className={`font-hand leading-tight ${compact ? 'mb-3 text-lg' : 'mb-5 text-[36px]'}`}>{c.question}</div>
       {!result ? (
-        <div className="flex flex-wrap items-center gap-3">
+        <div className={`flex flex-wrap items-center ${compact ? 'gap-2' : 'gap-3'}`}>
           {c.options?.map((o, i) => (
-            <button key={o} onClick={() => onAnswer(o)} className="font-hand rounded-2xl border-2 border-[var(--card-edge)] px-6 py-3 text-[28px] transition duration-200 hover:-translate-y-0.5 hover:border-[var(--hl)] hover:text-[var(--hl)] hover:shadow-[0_8px_30px_-10px_var(--hl)]">
+            <button key={o} onClick={() => onAnswer(o)} className={`font-hand border-2 border-[var(--card-edge)] text-left ${compact ? 'min-h-11 rounded-xl px-3.5 py-2 text-base' : 'rounded-2xl px-6 py-3 text-[28px]'} transition duration-200 hover:-translate-y-0.5 hover:border-[var(--hl)] hover:text-[var(--hl)] hover:shadow-[0_8px_30px_-10px_var(--hl)]`}>
               <span className="mr-2 opacity-60">{i + 1}.</span>
               {o}
             </button>
@@ -234,16 +294,16 @@ export function CheckCard({ check, result, language, onAnswer, onSkip }: { check
                 if (typed.trim()) onAnswer(typed);
               }}
             >
-              <input value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.stopPropagation()} placeholder={w.yourAnswer} className="font-hand rounded-xl border-2 border-[var(--card-edge)] bg-transparent px-4 py-2 text-[28px] outline-none" />
+              <input value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.stopPropagation()} placeholder={w.yourAnswer} className={`font-hand rounded-xl border-2 border-[var(--card-edge)] bg-transparent px-4 py-2 outline-none ${compact ? 'w-full text-base' : 'text-[28px]'}`} />
             </form>
           )}
-          <button onClick={onSkip} className="ml-auto text-[20px] text-[var(--ink-soft)] underline">
+          <button onClick={onSkip} className={`ml-auto text-[var(--ink-soft)] underline ${compact ? 'px-2 py-2 text-sm' : 'text-[20px]'}`}>
             {w.skip}
           </button>
-          <div className="w-full text-[18px] text-[var(--ink-soft)]">{w.checkHelp}</div>
+          {!compact && <div className="w-full text-[18px] text-[var(--ink-soft)]">{w.checkHelp}</div>}
         </div>
       ) : (
-        <div className="font-hand text-[30px]">
+        <div className={`font-hand ${compact ? 'text-base' : 'text-[30px]'}`}>
           <span className={result.correct ? 'text-[var(--c3)]' : 'text-[var(--c2)]'}>{result.correct ? `✓ ${w.correct}` : `✗ ${w.answerIs}: ${result.answer}`}</span> <span className="text-[var(--ink-soft)]">{result.explain}</span>
         </div>
       )}

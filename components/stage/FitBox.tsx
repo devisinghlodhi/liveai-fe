@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { boardOptions } from '@/lib/board';
+import { isTurned, readRect } from '@/lib/ui/rect';
 import { useStage } from './context';
 import type { Rect } from './layout';
 
@@ -19,7 +20,8 @@ export function FitBox({ box, children }: { box: Rect; children: ReactNode }) {
     const el = inner.current;
     if (!el || !boardOptions.fit) return;
     const measure = () => {
-      const ir = el.getBoundingClientRect();
+      const turned = isTurned(el);
+      const ir = readRect(el, turned);
       if (!ir.width) return;
       const s = box.w / ir.width; // screen px -> board px, whatever the current fit and stage scale
       let x0 = 0,
@@ -29,7 +31,7 @@ export function FitBox({ box, children }: { box: Rect; children: ReactNode }) {
       for (const node of el.querySelectorAll<Element>('*')) {
         if (node.closest('svg') && node.tagName.toLowerCase() !== 'svg') continue;
         if (node.closest('[data-fit-ignore]')) continue;
-        const r = node.getBoundingClientRect();
+        const r = readRect(node, turned);
         if (!r.width && !r.height) continue;
         x0 = Math.min(x0, (r.left - ir.left) * s);
         y0 = Math.min(y0, (r.top - ir.top) * s);

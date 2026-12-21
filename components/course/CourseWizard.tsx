@@ -200,7 +200,7 @@ export default function CourseWizard() {
 
   return (
     <Shell title={t('New course')}>
-      <ol className="mb-8 flex items-center gap-2 text-sm">
+      <ol className="mb-8 flex items-center gap-2 text-sm max-sm:mb-5">
         {(['topic', 'shape', 'plan'] as Step[]).map((st, i) => {
           const idx = ['topic', 'shape', 'plan'].indexOf(step);
           return (
@@ -212,9 +212,9 @@ export default function CourseWizard() {
               >
                 {i < idx ? <Check size={13} /> : i + 1}
               </span>
-              <span className={`transition-colors ${i === idx ? 'font-medium text-[var(--text)]' : 'text-[var(--muted)]'}`}>{[t('What to learn'), t('Shape of the course'), t('Your plan')][i]}</span>
+              <span className={`transition-colors ${i === idx ? 'font-medium text-[var(--text)]' : 'text-[var(--muted)] max-sm:sr-only'}`}>{[t('What to learn'), t('Shape of the course'), t('Your plan')][i]}</span>
               {i < 2 && (
-                <span className="relative mx-1 h-px w-10 overflow-hidden bg-[var(--line)]">
+                <span className="relative mx-1 h-px w-10 max-sm:w-5 overflow-hidden bg-[var(--line)]">
                   <span className="absolute inset-y-0 left-0 bg-emerald-400 transition-[width] duration-500" style={{ width: i < idx ? '100%' : '0%' }} />
                 </span>
               )}
@@ -228,7 +228,7 @@ export default function CourseWizard() {
       {step === 'topic' && (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-5">
           <label className="flex flex-col gap-2">
-            <span className="font-chalk text-4xl">{t('What do you want to learn?')}</span>
+            <span className="font-chalk text-4xl max-sm:text-3xl">{t('What do you want to learn?')}</span>
             <input autoFocus className={`${inputCls} py-3 text-lg`} placeholder={t('e.g. Python, Machine learning, System design, Spoken English…')} value={topic} maxLength={200} onChange={(e) => setTopic(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void goShape()} />
           </label>
           <label className="flex flex-col gap-1.5">
@@ -239,10 +239,10 @@ export default function CourseWizard() {
             <span className="text-sm font-medium">{t('I already know')} <span className="text-[var(--muted)]">{t('(optional: those parts are skipped or kept short)')}</span></span>
             <input className={inputCls} placeholder={t('e.g. variables and loops')} value={known} maxLength={500} onChange={(e) => setKnown(e.target.value)} />
           </label>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 max-sm:flex-wrap">
             <span className="text-sm text-[var(--muted)]">{t('Teach me in')}</span>
             <LanguageSwitch value={language} onChange={setLanguage} />
-            <button disabled={topic.trim().length < 2} onClick={() => void goShape()} className="ml-auto btn-primary px-5 py-2.5">
+            <button disabled={topic.trim().length < 2} onClick={() => void goShape()} className="ml-auto btn-primary px-5 py-2.5 max-sm:w-full">
               {t('Next')} <ArrowRight size={16} />
             </button>
           </div>
@@ -273,7 +273,7 @@ export default function CourseWizard() {
                 );
               })}
               <input
-                className={`${inputCls} w-48`}
+                className={`${inputCls} w-48 max-sm:w-full`}
                 placeholder={t('+ add your own')}
                 value={customFocus}
                 maxLength={60}
@@ -299,11 +299,11 @@ export default function CourseWizard() {
             </div>
           </section>
 
-          <section className="flex flex-wrap items-start gap-8">
+          <section className="flex flex-wrap items-start gap-8 max-sm:gap-4">
             <div>
               <h2 className="mb-1 text-base font-semibold">{t('How long should each class be?')}</h2>
               <p className="mb-2 text-xs text-[var(--muted)]">{t('Shorter classes don’t mean less to learn, just more, smaller classes.')}</p>
-              <div className="flex gap-2">
+              <div className="flex gap-2 max-sm:flex-wrap">
                 {CLASS_LENGTHS.map((l) => (
                   <button key={l} onClick={() => setLength(l)} className={pill(length === l)} title={LENGTH_LABEL[l].blurb}>
                     {LENGTH_LABEL[l].label} <span className="text-xs opacity-70">~{hours(LENGTH_SIZING[l].minutes)}</span>
@@ -311,7 +311,7 @@ export default function CourseWizard() {
                 ))}
               </div>
             </div>
-            <label className="mt-9 flex items-center gap-2 text-sm">
+            <label className="mt-9 max-sm:mt-0 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={practice} onChange={(e) => setPractice(e.target.checked)} /> {t('Practice: quick checks and a review class after each section')}
             </label>
           </section>
@@ -337,14 +337,14 @@ export default function CourseWizard() {
             </div>
           </section>
 
-          <div className="flex items-center gap-3 border-t border-[var(--line)] pt-5">
+          <div className="flex items-center gap-3 max-sm:flex-wrap border-t border-[var(--line)] pt-5">
             <button onClick={() => setStep('topic')} className={btnCls}>
               <ArrowLeft size={14} /> {t('Back')}
             </button>
-            <span className="text-sm text-[var(--muted)]">
+            <span className="text-sm text-[var(--muted)] max-sm:flex-1">
               {t('About {total} in total: ~{classes} classes of {len}', { total: hours(est.minutes), classes: est.classes, len: hours(LENGTH_SIZING[length].minutes) })}
             </span>
-            <button onClick={() => void startPlan('create')} className="ml-auto btn-primary px-5 py-2.5">
+            <button onClick={() => void startPlan('create')} className="ml-auto btn-primary px-5 py-2.5 max-sm:w-full">
               <Sparkles size={16} /> {t('Create my plan')}
             </button>
           </div>
@@ -354,7 +354,7 @@ export default function CourseWizard() {
       {step === 'plan' && (
         <div className="flex flex-col gap-5">
           <div className="rounded-2xl glass p-5">
-            <div className="flex items-start gap-3">
+            <div className="flex items-start gap-3 max-sm:flex-col">
               <div className="min-w-0 flex-1">
                 <h2 className="font-chalk text-4xl leading-tight">{plan.start?.title ?? detail?.title ?? topic}</h2>
                 {(plan.start?.description || detail?.description) && <p className="mt-1 text-sm text-[var(--muted)]">{detail?.description || plan.start?.description}</p>}
@@ -411,7 +411,7 @@ export default function CourseWizard() {
               const list = classes.filter((c) => c.section === sec.id);
               return (
                 <motion.section key={sec.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="rounded-2xl glass p-4">
-                  <h3 className="flex items-baseline gap-2 text-lg font-semibold">
+                  <h3 className="flex items-baseline gap-2 max-sm:flex-wrap text-lg font-semibold">
                     <span className="text-[var(--accent)]">{si + 1}.</span> {sec.title}
                     <span className="ml-auto text-xs font-normal text-[var(--muted)]">
                       {hours(sec.minutes)} · {t('~{n} classes', { n: sectionClassCount(sec.minutes, length, practice).total })}
@@ -434,7 +434,7 @@ export default function CourseWizard() {
                   )}
                   <ul className="flex flex-col">
                     {list.map((c) => (
-                      <motion.li key={c.id} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} className="group flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-[var(--panel-2)]">
+                      <motion.li key={c.id} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} className="group flex items-start gap-3 rounded-lg px-2 py-2 max-sm:gap-2 max-sm:px-0 hover:bg-[var(--panel-2)]">
                         <span className={`mt-0.5 rounded-md px-1.5 py-0.5 text-[10px] uppercase tracking-wide ${c.kind === 'review' ? 'bg-sky-900/50 text-sky-200' : c.kind === 'project' ? 'bg-emerald-900/50 text-emerald-200' : 'bg-[var(--panel-2)] text-[var(--muted)]'}`}>
                           {c.kind === 'lesson' ? `${classes.indexOf(c) + 1}` : t(c.kind)}
                         </span>
@@ -459,11 +459,11 @@ export default function CourseWizard() {
                         </div>
                         <span className="text-xs text-[var(--muted)]">{t('{n} min', { n: c.minutes })}</span>
                         {detail && (
-                          <span className="flex gap-1 opacity-0 transition group-hover:opacity-100">
-                            <button className="rounded p-1 text-[var(--muted)] hover:text-[var(--text)]" aria-label={t('Rename {title}', { title: c.title })} onClick={() => setEditing({ id: c.id, title: c.title })}>
+                          <span className="flex gap-1 opacity-0 transition group-hover:opacity-100 pointer-coarse:opacity-100">
+                            <button className="rounded p-1 text-[var(--muted)] pointer-coarse:p-2.5 hover:text-[var(--text)]" aria-label={t('Rename {title}', { title: c.title })} onClick={() => setEditing({ id: c.id, title: c.title })}>
                               <Pencil size={13} />
                             </button>
-                            <button className="rounded p-1 text-[var(--muted)] hover:text-red-300" aria-label={t('Remove {title}', { title: c.title })} onClick={() => void patch(c.id, { removed: true })}>
+                            <button className="rounded p-1 text-[var(--muted)] pointer-coarse:p-2.5 hover:text-red-300" aria-label={t('Remove {title}', { title: c.title })} onClick={() => void patch(c.id, { removed: true })}>
                               <Trash2 size={13} />
                             </button>
                           </span>
@@ -477,8 +477,8 @@ export default function CourseWizard() {
           </div>
 
           {detail && !refused && detail.classes.length > 0 && !busy(plan.status) && (
-            <div className="sticky bottom-4 flex flex-wrap items-center gap-3 rounded-2xl glass p-4 shadow-2xl backdrop-blur">
-              <input className={`${inputCls} min-w-[16rem] flex-1`} placeholder={t('Not quite right? e.g. more practical, less theory, add testing')} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
+            <div className="sticky bottom-4 flex flex-wrap items-center gap-3 rounded-2xl glass p-4 max-sm:static max-sm:*:w-full shadow-2xl backdrop-blur">
+              <input className={`${inputCls} min-w-[16rem] flex-1 max-sm:flex-none`} placeholder={t('Not quite right? e.g. more practical, less theory, add testing')} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
               <button className={btnCls} onClick={() => void startPlan('regenerate')}>
                 <RefreshCw size={14} /> {t('Regenerate plan')}
               </button>

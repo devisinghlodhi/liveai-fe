@@ -87,26 +87,26 @@ export default function HomeView() {
 
   return (
     <div className="min-h-screen text-[var(--text)]">
-      <header className="mx-auto flex max-w-6xl items-center gap-3 px-6 py-4">
+      <header className="mx-auto flex max-w-6xl items-center gap-3 px-6 py-4 max-sm:gap-2 max-sm:px-4 max-sm:py-3">
         <Orb state="idle" size={22} live={false} />
-        <div className="font-chalk text-3xl leading-none text-[var(--accent)]">AI Visual Tutor</div>
+        <div className="font-chalk whitespace-nowrap text-3xl leading-none text-[var(--accent)] max-sm:text-2xl">AI Visual Tutor</div>
         <nav className="ml-auto flex items-center gap-1">
-          <Link href="/library" className="btn-ghost px-3 py-1.5 text-sm">
-            <BookOpen size={16} /> {t('Library')}
+          <Link href="/library" className="btn-ghost px-3 py-1.5 text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11">
+            <BookOpen size={16} className="max-sm:size-5" /> <span className="max-sm:sr-only">{t('Library')}</span>
           </Link>
-          <Link href="/settings" className="btn-ghost px-3 py-1.5 text-sm">
-            <SettingsIcon size={16} /> {t('Settings')}
+          <Link href="/settings" className="btn-ghost px-3 py-1.5 text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11">
+            <SettingsIcon size={16} className="max-sm:size-5" /> <span className="max-sm:sr-only">{t('Settings')}</span>
           </Link>
         </nav>
       </header>
 
-      <main className="mx-auto max-w-6xl px-6 pb-20">
+      <main className="mx-auto max-w-6xl px-6 pb-20 max-sm:px-4 max-sm:pb-12">
         {/* hero: the teacher, the question, the language */}
-        <section className="flex flex-col items-center pb-10 pt-8 text-center">
+        <section className="flex flex-col items-center pb-10 pt-8 text-center max-sm:pb-8 max-sm:pt-4">
           <motion.div {...rise(0)} className="mb-6">
             <Orb state="idle" size={84} live={false} />
           </motion.div>
-          <motion.h1 {...rise(1)} className="font-chalk text-5xl leading-tight sm:text-6xl">
+          <motion.h1 {...rise(1)} className="font-chalk text-5xl leading-tight max-sm:text-[2.6rem] sm:text-6xl">
             {t('What shall we learn today?')}
           </motion.h1>
           <motion.p {...rise(2)} className="mt-3 text-[var(--muted)]">
@@ -115,14 +115,14 @@ export default function HomeView() {
 
           <motion.form
             {...rise(3)}
-            className="glow-ring glass mt-8 flex w-full max-w-3xl items-center gap-2 rounded-[22px] p-2"
+            className="glow-ring glass mt-8 flex w-full max-w-3xl items-center gap-2 rounded-[22px] p-2 max-sm:mt-6 max-sm:flex-wrap"
             onSubmit={(e) => {
               e.preventDefault();
               ask(topic);
             }}
           >
             <Sparkles size={18} className="ml-3 shrink-0 text-[var(--ai-1)]" aria-hidden />
-            <div className="relative min-w-0 flex-1">
+            <div className="relative min-w-0 flex-1 max-sm:min-w-[70%]">
               <input
                 autoFocus
                 value={topic}
@@ -132,14 +132,14 @@ export default function HomeView() {
               />
               {!topic && <CyclingHint items={[t('What would you like explained?'), ...EXAMPLES[family]]} />}
             </div>
-            <button type="submit" className="btn-primary h-12 shrink-0 px-5">
+            <button type="submit" className="btn-primary h-12 shrink-0 px-5 max-sm:w-full">
               {topic.trim() ? t('Teach me') : t('Open classroom')} <ArrowRight size={16} />
             </button>
           </motion.form>
 
           <motion.div {...rise(4)} className="mt-4 flex flex-wrap items-center justify-center gap-2">
             {EXAMPLES[family].map((ex) => (
-              <button key={ex} onClick={() => ask(ex)} className="glass-soft flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm text-[var(--muted)] transition hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:text-[var(--text)]">
+              <button key={ex} onClick={() => ask(ex)} className="glass-soft flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm text-[var(--muted)] pointer-coarse:min-h-10 transition hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:text-[var(--text)]">
                 <Zap size={12} className="text-[var(--accent)]" /> {ex}
               </button>
             ))}
@@ -156,11 +156,11 @@ export default function HomeView() {
             type="button"
             onPointerMove={spotlight}
             onClick={() => ask(topic)}
-            className="spotlight glass group flex flex-col rounded-3xl p-6 text-left hover:-translate-y-0.5"
+            className="spotlight glass group flex flex-col rounded-3xl p-6 text-left max-sm:p-5 hover:-translate-y-0.5"
             style={{ ['--spot' as string]: 'var(--accent)' }}
           >
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--accent)] text-black shadow-[var(--glow-accent)]">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent)] text-black shadow-[var(--glow-accent)]">
                 <Zap size={22} />
               </span>
               <div>
@@ -180,11 +180,11 @@ export default function HomeView() {
           <Link
             href="/courses/new"
             onPointerMove={spotlight}
-            className="spotlight glass group flex flex-col rounded-3xl p-6 hover:-translate-y-0.5"
+            className="spotlight glass group flex flex-col rounded-3xl p-6 max-sm:p-5 hover:-translate-y-0.5"
             style={{ ['--spot' as string]: '#34d399' }}
           >
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-400 text-black shadow-[0_8px_30px_-8px_rgba(52,211,153,0.7)]">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-400 text-black shadow-[0_8px_30px_-8px_rgba(52,211,153,0.7)]">
                 <Map size={22} />
               </span>
               <div>
@@ -232,7 +232,7 @@ export default function HomeView() {
                     <Link href={courseHref(c)} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 px-3 py-1.5 text-sm font-semibold text-black shadow-[0_6px_20px_-8px_rgba(52,211,153,0.8)] transition hover:brightness-110">
                       <PlayCircle size={15} /> {c.completedCount ? t('Continue') : t('Start')}
                     </Link>
-                    <Link href={`/courses/${c.id}`} className="btn-ghost px-3 py-1.5 text-sm">
+                    <Link href={`/courses/${c.id}`} className="btn-ghost px-3 py-1.5 text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11">
                       {t('Overview')}
                     </Link>
                   </div>
@@ -286,7 +286,7 @@ function SectionHead({ title, href, more }: { title: string; href: string; more:
   return (
     <div className="mb-3 flex items-baseline gap-3">
       <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-      <Link href={href} className="ml-auto flex items-center gap-1 text-sm text-[var(--muted)] transition hover:text-[var(--text)]">
+      <Link href={href} className="ml-auto flex items-center gap-1 text-sm text-[var(--muted)] pointer-coarse:-my-2.5 pointer-coarse:py-2.5 transition hover:text-[var(--text)]">
         {more} <ArrowRight size={14} />
       </Link>
     </div>

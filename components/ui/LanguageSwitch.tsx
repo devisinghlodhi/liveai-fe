@@ -26,7 +26,7 @@ export function LanguageSwitch({ value, onChange, size = 'sm' }: { value: string
             aria-checked={active}
             onClick={() => onChange(l.code)}
             title={l.family === 'hinglish' ? t('Hindi with English words, best for technical topics') : undefined}
-            className={`rounded-full transition ${lg ? 'px-6 py-2 text-lg' : 'px-2.5 py-1 text-xs'} ${
+            className={`rounded-full transition ${lg ? 'px-6 py-2 text-lg' : 'px-2.5 py-1 text-xs pointer-coarse:px-3 pointer-coarse:py-2'} ${
               active ? 'bg-[var(--accent)] font-medium text-black' : 'text-[var(--muted)] hover:text-[var(--text)]'
             }`}
           >

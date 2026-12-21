@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Caveat, Inter, Kalam, Noto_Sans_Devanagari } from 'next/font/google';
 import { SignInGate } from '@/components/ui/SignInGate';
 import 'katex/dist/katex.min.css';
@@ -13,6 +13,8 @@ export const metadata: Metadata = {
   title: 'AI Visual Tutor',
   description: 'A personal teacher that explains out loud while drawing.',
 };
+
+export const viewport: Viewport = { themeColor: '#070b0a' };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (

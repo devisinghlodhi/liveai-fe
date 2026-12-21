@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 import type { Timeline } from '@liveai/protocol';
 import type { EngineSnapshot } from '@/lib/player/engine';
 import { lessonFraction } from '@/lib/player/progress';
-import { AskField, KeyboardButton, MicButton, Scrubber, useAsk } from './controls';
+import { AskField, KeyboardButton, MicButton, Scrubber, SeekBar, useAsk } from './controls';
 import { Orb, type OrbState } from './orb';
 import { Waveform } from './waveform';
 import { useT } from '@/lib/i18n';
@@ -16,7 +16,7 @@ export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const fmtSpeed = (v: number) => `${Number.isInteger(v) ? v.toFixed(1) : v}×`;
 
 /** The speed button: opens a small menu above it, like a video player's speed menu. */
-function SpeedMenu({ speed, onSpeed, onOpenChange }: { speed: number; onSpeed: (v: number) => void; onOpenChange: (open: boolean) => void }) {
+export function SpeedMenu({ speed, onSpeed, onOpenChange, grid }: { /** two columns, for low screens */ grid?: boolean; speed: number; onSpeed: (v: number) => void; onOpenChange: (open: boolean) => void }) {
   const t = useT();
   const [open, setOpenState] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -72,13 +72,13 @@ function SpeedMenu({ speed, onSpeed, onOpenChange }: { speed: number; onSpeed: (
             ref={list}
             role="menu"
             aria-label={t('Playback speed')}
-            className="absolute bottom-full right-0 mb-2 w-36 rounded-xl glass p-1 shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
+            className={`absolute bottom-full right-0 z-10 mb-2 rounded-xl glass !bg-[var(--panel-solid)] p-1 ${grid ? 'grid w-52 grid-cols-2' : 'w-36'} shadow-[0_12px_40px_rgba(0,0,0,0.5)]`}
             initial={{ opacity: 0, y: 6, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.97 }}
             transition={{ duration: 0.14 }}
           >
-            <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-[var(--muted)]">{t('Playback speed')}</div>
+            <div className="col-span-full px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-[var(--muted)]">{t('Playback speed')}</div>
             {[...SPEEDS].reverse().map((v) => {
               const active = Math.abs(v - speed) < 0.01;
               return (
@@ -175,11 +175,16 @@ export function useHoverReveal(leaveDelay = 600, touchDelay = 3000, wakeFor = 25
     setOpen(true);
     later(wakeFor);
   }, [later, wakeFor]);
+  const close = useCallback(() => setOpen(false), []);
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
-  return { open, enter, leave, wake };
+  return { open, enter, leave, wake, close };
 }
 
 export interface DockProps {
+  /** Instead of opening the question box here (see TutorApp: a turned board can't be typed on). */
+  onType?: () => void;
+  /** A phone on its side: nothing but the board until it is tapped. */
+  theater?: boolean;
   visible: boolean;
   player: EngineSnapshot;
   timeline: Timeline;
@@ -216,7 +221,7 @@ export interface DockProps {
  * It never moves back on its own: when the estimate of what's left grows (the lesson is still being written),
  * it waits for playback to catch up. Only going back (seek, restart) moves it back.
  */
-function ProgressLine({ timeline, player }: { timeline: Timeline; player: EngineSnapshot }) {
+export function ProgressLine({ timeline, player }: { timeline: Timeline; player: EngineSnapshot }) {
   const bar = useRef<HTMLDivElement>(null);
   const shown = useRef(0);
   const lastIndex = useRef(-1);
@@ -247,17 +252,19 @@ export function PlayerDock(p: DockProps) {
   const btn = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text)] hover:bg-white/10 disabled:opacity-30';
   const items = p.timeline.items.length;
   const current = p.player.track === 'main' ? p.player.pos.index : (p.player.mainPos?.index ?? 0);
-  const wide = useWide();
+  const area = useRef<HTMLDivElement>(null);
+  const wide = useWide(area);
   const [askOpen, setAskOpen] = useState(false);
-  const { onWake, inputRef } = p;
+  const { onWake, inputRef, onType } = p;
   const ask = useAsk({
     onSend: p.onSend,
     onNew: p.onNew,
     onOpen: useCallback(() => {
+      if (onType) return onType();
       setAskOpen(true);
       onWake();
       requestAnimationFrame(() => inputRef.current?.focus());
-    }, [onWake, inputRef]),
+    }, [onWake, inputRef, onType]),
   });
   // the text row shows while asked for, while a draft waits in it, and while a spoken question is transcribed
   const showAsk = full && (askOpen || ask.listening || !!ask.text.trim());
@@ -289,7 +296,7 @@ export function PlayerDock(p: DockProps) {
   );
   const setTools = (
     <>
-      <SpeedMenu speed={p.speed} onSpeed={p.onSpeed} onOpenChange={p.onMenu} />
+      <SpeedMenu grid={p.theater} speed={p.speed} onSpeed={p.onSpeed} onOpenChange={p.onMenu} />
       <button className={`${btn} ${p.captions ? '!text-[var(--accent)]' : ''}`} onClick={p.onCaptions} aria-label={t('Captions (C)')} title={t('Captions (C)')}>
         <CaptionsIcon size={18} />
       </button>
@@ -317,8 +324,10 @@ export function PlayerDock(p: DockProps) {
         )}
       </AnimatePresence>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-3">
+      <div ref={area} className={`pointer-events-none absolute inset-x-0 z-30 flex justify-center px-3 ${p.theater ? 'bottom-2' : 'bottom-3'}`}>
         <div
+          data-dock
+          inert={p.theater && !full}
           onPointerEnter={(e) => p.onHover(true, e.pointerType)}
           onPointerLeave={(e) => p.onHover(false, e.pointerType)}
           onFocus={(e) => {
@@ -329,13 +338,13 @@ export function PlayerDock(p: DockProps) {
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) p.onFocusWithin(false);
           }}
-          className={`glass pointer-events-auto flex max-w-full flex-col p-1.5 transition-[border-radius] duration-300 ${full ? 'rounded-[22px]' : 'rounded-[28px]'}`}
+          className={`glass flex max-w-full flex-col p-1.5 transition-[border-radius,opacity] duration-300 ${p.theater && !full ? 'pointer-events-none opacity-0' : 'pointer-events-auto'} ${full ? 'rounded-[22px]' : 'rounded-[28px]'}`}
         >
           {/* rows above the controls: they grow upwards, so the control row never moves */}
           <Row open={full && items > 0} reduce={!!reduce}>
             <div className="flex items-center gap-3 px-2 pb-1 pt-1">
               <div className="min-w-0 flex-1">
-                <Scrubber timeline={p.timeline} player={p.player} onSeek={p.onSeek} />
+                {p.theater ? <SeekBar timeline={p.timeline} player={p.player} onSeek={p.onSeek} /> : <Scrubber timeline={p.timeline} player={p.player} onSeek={p.onSeek} />}
               </div>
               <span className="shrink-0 text-[11px] tabular-nums text-[var(--muted)]">
                 {Math.min(current + 1, items)}/{items}
@@ -390,14 +399,22 @@ export function PlayerDock(p: DockProps) {
 const WING = 176;
 
 /** Extra tools that slide out beside the centre group when the controls wake. */
+/** Contents are clipped only while a part slides open or shut: the speed menu has to reach outside it. */
+function useClip(open: boolean) {
+  const [settled, setSettled] = useState(open);
+  return { clip: open && settled ? '' : 'overflow-hidden', onAnimationStart: () => setSettled(false), onAnimationComplete: () => setSettled(true) };
+}
+
 function Wing({ open, side, reduce, children }: { open: boolean; side: 'left' | 'right'; reduce: boolean; children: ReactNode }) {
+  const { clip, ...settle } = useClip(open);
   return (
     <motion.div
+      {...settle}
       inert={!open}
       initial={false}
       animate={{ width: open ? WING : 0, opacity: open ? 1 : 0 }}
       transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 38 }}
-      className={`flex shrink-0 items-center gap-1 overflow-hidden ${side === 'left' ? 'justify-end pr-2' : 'justify-start pl-2'}`}
+      className={`flex shrink-0 items-center gap-1 ${clip} ${side === 'left' ? 'justify-end pr-2' : 'justify-start pl-2'}`}
     >
       {children}
     </motion.div>
@@ -406,28 +423,29 @@ function Wing({ open, side, reduce, children }: { open: boolean; side: 'left' | 
 
 /** A row above the controls that opens upwards. It stays mounted, so its contents keep their state. */
 function Row({ open, reduce, focusable, children }: { open: boolean; reduce: boolean; focusable?: boolean; children: ReactNode }) {
+  const { clip, ...settle } = useClip(open);
   return (
     <motion.div
+      {...settle}
       inert={!open && !focusable}
       initial={false}
       animate={{ height: open ? 'auto' : 0, opacity: open ? 1 : 0 }}
       transition={reduce ? { duration: 0 } : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-      className="overflow-hidden"
+      className={clip}
     >
       {children}
     </motion.div>
   );
 }
 
-/** Whether there is room for the wings beside the centre group (on narrow screens they become a row above). */
-function useWide() {
+/** Whether there is room for the wings beside the centre group (in narrow places they become a row above). */
+function useWide(area: RefObject<HTMLElement | null>) {
   const [wide, setWide] = useState(true);
   useEffect(() => {
-    const mq = window.matchMedia('(min-width: 640px)');
-    const on = () => setWide(mq.matches);
-    on();
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
+    if (!area.current) return;
+    const ro = new ResizeObserver(([e]) => setWide(e.contentRect.width >= 616));
+    ro.observe(area.current);
+    return () => ro.disconnect();
+  }, [area]);
   return wide;
 }

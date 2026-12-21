@@ -77,17 +77,17 @@ export default function LibraryView() {
           <p className="text-sm text-amber-300">{error}</p>
         </Card>
       )}
-      <div className="mb-6 flex items-center gap-2">
-        <div className="glass-soft flex items-center gap-1 rounded-xl p-1" role="tablist">
+      <div className="mb-6 flex items-center gap-2 max-sm:mb-4 max-sm:flex-wrap">
+        <div className="glass-soft flex items-center gap-1 rounded-xl p-1 max-sm:w-full" role="tablist">
           {(['courses', 'quick'] as const).map((k) => (
-            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`relative rounded-lg px-4 py-1.5 text-sm transition-colors ${tab === k ? 'text-[var(--text)]' : 'text-[var(--muted)] hover:text-[var(--text)]'}`}>
+            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`relative rounded-lg px-4 py-1.5 text-sm max-sm:flex-1 max-sm:px-2 max-sm:py-2.5 transition-colors ${tab === k ? 'text-[var(--text)]' : 'text-[var(--muted)] hover:text-[var(--text)]'}`}>
               {tab === k && <motion.span layoutId="library-tab" className="absolute inset-0 rounded-lg border border-[var(--line)] bg-white/[0.08]" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
               <span className="relative">{k === 'courses' ? `${t('Courses')}${courses ? ` (${courses.length})` : ''}` : `${t('Quick classes')}${lessons ? ` (${lessons.length})` : ''}`}</span>
             </button>
           ))}
         </div>
         {tab === 'courses' && (
-          <Link href="/courses/new" className="btn-primary ml-auto px-3.5 py-1.5 text-sm">
+          <Link href="/courses/new" className="btn-primary ml-auto px-3.5 py-1.5 text-sm max-sm:w-full max-sm:py-2.5">
             <Plus size={14} /> {t('New course')}
           </Link>
         )}
@@ -105,8 +105,8 @@ export default function LibraryView() {
               <li key={c.id} onPointerMove={spotlight} className="spotlight glass rounded-2xl p-4" style={{ ['--spot' as string]: '#34d399' }}>
                 <div className="flex flex-wrap items-start gap-3">
                   <GraduationCap size={20} className="mt-1 text-[var(--accent)]" />
-                  <div className="min-w-0 flex-1">
-                    <Link href={`/courses/${c.id}`} className="truncate text-lg font-semibold hover:text-[var(--accent)]">
+                  <div className="min-w-0 flex-1 max-sm:basis-[70%]">
+                    <Link href={`/courses/${c.id}`} className="text-lg font-semibold hover:text-[var(--accent)] max-sm:line-clamp-2 sm:block sm:truncate">
                       {c.title}
                     </Link>
                     <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
@@ -124,7 +124,7 @@ export default function LibraryView() {
                       </span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 max-sm:w-full max-sm:*:flex-1">
                     {c.classCount > 0 && (
                       <Link className={btnCls} href={`/learn?course=${encodeURIComponent(c.id)}${c.lastClassId ? `&class=${encodeURIComponent(c.lastClassId)}` : ''}`}>
                         <Play size={14} /> {c.completedCount ? t('Continue') : t('Start')}
@@ -153,8 +153,8 @@ export default function LibraryView() {
           return (
             <li key={l.id} onPointerMove={spotlight} className="spotlight glass rounded-2xl p-4">
               <div className="flex flex-wrap items-start gap-3">
-                <div className="min-w-0 flex-1">
-                  <h2 className="truncate text-lg font-semibold">{l.title}</h2>
+                <div className="min-w-0 flex-1 max-sm:basis-full">
+                  <h2 className="max-sm:line-clamp-2 sm:truncate text-lg font-semibold">{l.title}</h2>
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
                     <span className={`rounded-full border px-2 py-0.5 ${st.cls}`}>{t(st.label)}</span>
                     <span>{new Date(l.createdAt).toLocaleString()}</span>
@@ -166,7 +166,7 @@ export default function LibraryView() {
                     </span>
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 max-sm:w-full max-sm:flex-wrap max-sm:[&>a]:grow">
                   {canResume && (
                     <Link className={btnCls} href={`/learn?lesson=${encodeURIComponent(l.id)}&resume=1`}>
                       <Play size={14} /> {t('Resume')}
