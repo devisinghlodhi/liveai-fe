@@ -308,9 +308,11 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
   );
 
   return (
+    // full screen is pinned to what is really visible (browser bars and all) and sized from that box, not from the screen
+    <div className={theater ? 'fixed inset-0 z-40 touch-manipulation overflow-hidden bg-black [container-type:size]' : ''}>
     <div
       {...{ [TURNED]: turned ? '' : undefined }}
-      className={`flex flex-col ${turned ? 'fixed left-full top-0 z-40 h-[100dvw] w-[100dvh] origin-top-left rotate-90 bg-black' : 'h-dvh'} ${theater ? 'touch-manipulation overflow-hidden bg-black' : stacked ? 'overflow-hidden' : 'gap-3 p-3'}`}
+      className={`flex flex-col ${turned ? 'absolute left-full top-0 h-[100cqw] w-[100cqh] origin-top-left rotate-90' : theater ? 'h-full' : 'h-dvh'} ${theater ? '' : stacked ? 'overflow-hidden' : 'gap-3 p-3'}`}
     >
       {theater ? null : stacked ? (
         <PhoneHeader
@@ -356,6 +358,7 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
         <main className={`flex min-w-0 flex-1 flex-col ${compact ? '' : 'gap-2'}`}>
           <div ref={stageArea} onPointerUp={onBoardTap} className={`relative ${stacked ? 'mx-auto aspect-video max-h-[55dvh] min-h-0 w-full shrink-0 overflow-hidden' : 'min-h-0 flex-1'} ${pointer.visible ? '' : 'cursor-none'}`}>
             <Stage
+              margin={theater ? THEATER_MARGIN : 0}
               board={board}
               aside={showAside && asideBoard ? { board: asideBoard, reason: asideTrack!.start.reason } : null}
               theme={settings.theme}
@@ -433,9 +436,12 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
       <Notices />
       {debug && <DebugOverlay metrics={s.metrics} player={player} board={board} />}
     </div>
+    </div>
   );
 }
 
+/** Space kept around the full-screen board: rounded corners and the home bar hide what touches the edges. */
+const THEATER_MARGIN = 14;
 const THEATER_BTN = 'pointer-events-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur-md active:scale-95';
 
 const ORB_LABEL: Record<OrbState, string> = {

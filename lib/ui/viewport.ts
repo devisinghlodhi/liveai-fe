@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
  */
 export type LayoutMode = 'desktop' | 'stacked' | 'theater';
 
-const THEATER = '(orientation: landscape) and (max-height: 480px) and (max-width: 1000px)';
+const THEATER = '(orientation: landscape) and (max-height: 480px) and (max-width: 1000px), (orientation: landscape) and (max-height: 540px) and (pointer: coarse)';
 const STACKED = '(orientation: portrait) and (max-width: 1023px)';
 
 let current: LayoutMode | null = null;

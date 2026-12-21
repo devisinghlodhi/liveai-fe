@@ -15,6 +15,8 @@ import { meterHub } from '@/lib/ui/meter';
 import { isTurned, readRect } from '@/lib/ui/rect';
 
 export interface StageProps {
+  /** Free space kept around the board, in screen pixels. */
+  margin?: number;
   board: BoardState;
   aside: { board: BoardState; reason: string } | null;
   theme: 'chalkboard' | 'whiteboard';
@@ -40,16 +42,17 @@ const FRAME = 6;
 export function Stage(props: StageProps) {
   const outer = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.5);
+  const gap = (FRAME + (props.margin ?? 0)) * 2;
   useLayoutEffect(() => {
     const el = outer.current;
     if (!el) return;
     const ro = new ResizeObserver(([e]) => {
       const { width, height } = e.contentRect;
-      setScale(Math.max(0.1, Math.min((width - FRAME * 2) / STAGE_W, (height - FRAME * 2) / STAGE_H)));
+      setScale(Math.max(0.1, Math.min((width - gap) / STAGE_W, (height - gap) / STAGE_H)));
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [gap]);
   const reduced = useReducedMotion() ?? false;
   const frame = useRef<HTMLDivElement>(null);
   useEffect(() => {
