@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowLeft, ArrowRight, Check, Loader2, Pencil, Play, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
-import type { Socket } from 'socket.io-client';
 import {
   CLASS_LENGTHS,
   COURSE_DEPTHS,
@@ -27,7 +26,7 @@ import {
   type SectionEvent,
 } from '@liveai/protocol';
 import { api } from '@/lib/net/api';
-import { connectTutor } from '@/lib/net/tutorSocket';
+import { connectTutor, type TutorLink } from '@/lib/net/link';
 import { Orb } from '../ui/orb';
 import { LanguageSwitch } from '../ui/LanguageSwitch';
 import { useT } from '@/lib/i18n';
@@ -71,7 +70,7 @@ export default function CourseWizard() {
   const [note, setNote] = useState('');
   const [editing, setEditing] = useState<{ id: string; title: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const socket = useRef<Socket | null>(null);
+  const link = useRef<TutorLink | null>(null);
   const courseRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -83,7 +82,7 @@ export default function CourseWizard() {
       })
       .catch(() => {});
     return () => {
-      socket.current?.disconnect();
+      link.current?.close();
     };
   }, []);
 
@@ -95,8 +94,8 @@ export default function CourseWizard() {
     }
   }, []);
 
-  const ensureSocket = async () => {
-    if (socket.current?.connected) return socket.current;
+  const ensureLink = async () => {
+    if (link.current?.connected) return link.current;
     const s = await connectTutor();
     s.on(COURSE_WS.event, (m: CourseEventMessage) => {
       if (m.courseId !== courseRef.current) return;
@@ -114,7 +113,7 @@ export default function CourseWizard() {
       else setPlan((p) => ({ ...p, status: m.state, error: m.error ?? null }));
       if (m.state === 'done' || m.state === 'error' || m.state === 'cancelled') void loadDetail(m.courseId);
     });
-    socket.current = s;
+    link.current = s;
     return s;
   };
 
@@ -142,15 +141,15 @@ export default function CourseWizard() {
     else setPlan((p) => ({ ...p, status: 'thinking', error: null }));
     setStep('plan');
     try {
-      const s = await ensureSocket();
+      const s = await ensureLink();
       if (mode === 'create') {
         const request = { topic: topic.trim(), goal: goal.trim() || undefined, knownAlready: known.trim() || undefined, focus, level, depth, classLength: length, practice, language };
-        const r = await s.timeout(15000).emitWithAck(COURSE_WS.create, { request });
+        const r = await s.request(COURSE_WS.create, { request });
         if (!r.ok) throw new Error(r.message);
-        courseRef.current = r.courseId;
-        setCourseId(r.courseId);
+        courseRef.current = r.courseId as string;
+        setCourseId(r.courseId as string);
       } else {
-        const ack = await s.timeout(15000).emitWithAck(mode === 'regenerate' ? COURSE_WS.regenerate : COURSE_WS.continuePlan, { courseId: courseRef.current, note: note.trim() || undefined });
+        const ack = await s.request(mode === 'regenerate' ? COURSE_WS.regenerate : COURSE_WS.continuePlan, { courseId: courseRef.current, note: note.trim() || undefined });
         if (!ack.ok) throw new Error(ack.message);
         setNote('');
       }
@@ -160,11 +159,11 @@ export default function CourseWizard() {
     }
   };
 
-  const cancelPlan = () => socket.current?.emit(COURSE_WS.cancel, { courseId: courseRef.current });
+  const cancelPlan = () => link.current?.emit(COURSE_WS.cancel, { courseId: courseRef.current });
 
   const prepareAll = async () => {
-    const s = await ensureSocket();
-    const r = await s.timeout(15000).emitWithAck(COURSE_WS.prepareAll, { courseId: courseRef.current }).catch(() => null);
+    const s = await ensureLink();
+    const r = await s.request(COURSE_WS.prepareAll, { courseId: courseRef.current }).catch(() => null);
     if (r?.ok && courseRef.current) void loadDetail(courseRef.current);
   };
 

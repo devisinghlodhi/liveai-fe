@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Caveat, Inter, Kalam, Noto_Sans_Devanagari } from 'next/font/google';
+import { SignInGate } from '@/components/ui/SignInGate';
 import 'katex/dist/katex.min.css';
 import './globals.css';
 
@@ -16,7 +17,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="en" suppressHydrationWarning className={`${inter.variable} ${caveat.variable} ${kalam.variable} ${deva.variable} h-full antialiased`}>
-      <body className="min-h-full font-sans">{children}</body>
+      <body className="min-h-full font-sans">
+        {children}
+        <SignInGate />
+      </body>
     </html>
   );
 }

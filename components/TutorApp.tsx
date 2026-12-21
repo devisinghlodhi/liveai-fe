@@ -254,12 +254,6 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
         </div>
       </header>
 
-      {s.connection === 'taken_over' && (
-        <div className="flex items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-950/60 px-4 py-2 text-sm">
-          {t('Opened in another tab.')} <button className="underline" onClick={() => { useTutor.setState({ connection: 'connecting' }); c?.reconnect(); }}>{t('Use it here')}</button>
-        </div>
-      )}
-
       <div className="flex min-h-0 flex-1 gap-3">
         <main className="flex min-w-0 flex-1 flex-col gap-2">
           <div ref={stageArea} className={`relative min-h-0 flex-1 ${pointer.visible ? '' : 'cursor-none'}`}>

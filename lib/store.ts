@@ -12,7 +12,7 @@ import {
 import type { TtsMode } from './audio/tts';
 import type { EngineSnapshot } from './player/engine';
 
-export type Connection = 'connecting' | 'connected' | 'disconnected' | 'offline' | 'taken_over';
+export type Connection = 'connecting' | 'connected' | 'disconnected' | 'offline';
 
 export interface Notice {
   id: number;

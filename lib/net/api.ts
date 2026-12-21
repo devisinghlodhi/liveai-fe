@@ -2,17 +2,40 @@ import type { ApiKeyId, ApiKeyStatus, BoardImage, ClassPatch, CourseClassInfo, C
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://127.0.0.1:4000';
 
+const SIGN_IN_KEY = 'liveai.signIn';
+/** Fired when the API wants a sign-in; the gate in the layout listens. */
+export const SIGN_IN_EVENT = 'liveai:sign-in';
+
 let tokenPromise: Promise<string | null> | null = null;
 
-/** The local API token, read by our own Next.js server from the API's data dir. */
+/**
+ * What proves to the API who is asking: on your own computer, the local token our Next.js server reads from the
+ * API's data dir; online, the sign-in this browser got for the password.
+ */
 export function getToken(force = false): Promise<string | null> {
   if (!tokenPromise || force) {
     tokenPromise = fetch('/api/token', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : { token: null }))
-      .then((j: { token: string | null }) => j.token)
-      .catch(() => null);
+      .then((j: { token: string | null }) => j.token ?? localStorage.getItem(SIGN_IN_KEY))
+      .catch(() => localStorage.getItem(SIGN_IN_KEY));
   }
   return tokenPromise;
+}
+
+/** Ask for the password if the API uses one. */
+export async function needSignIn(): Promise<boolean> {
+  const status = await fetch(`${API_URL}/auth/status`, { cache: 'no-store' })
+    .then((r) => (r.ok ? (r.json() as Promise<{ password: boolean }>) : null))
+    .catch(() => null);
+  if (status?.password) window.dispatchEvent(new Event(SIGN_IN_EVENT));
+  return !!status?.password;
+}
+
+export async function signIn(password: string): Promise<void> {
+  const res = await fetch(`${API_URL}/auth/sign-in`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password }) });
+  const body = (await res.json().catch(() => ({}))) as { token?: string; message?: string };
+  if (!res.ok || !body.token) throw new ApiError(res.status, body.message ?? res.statusText);
+  localStorage.setItem(SIGN_IN_KEY, body.token);
 }
 
 export class ApiError extends Error {
@@ -30,8 +53,9 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
     ...init,
     headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) },
   });
-  if (res.status === 401 && token) {
-    await getToken(true); // API restarted with a new token
+  if (res.status === 401) {
+    await getToken(true); // the API restarted with a new token, or the sign-in ran out
+    void needSignIn();
   }
   if (!res.ok) {
     let msg = res.statusText;
@@ -72,6 +96,8 @@ export const api = {
   health: () => req<{ ok: boolean; version: string }>('/health'),
   lessons: () => req<LessonSummary[]>('/lessons'),
   lesson: (id: string) => req<{ lesson: LessonSummary; events: LessonEvent[] }>(`/lessons/${encodeURIComponent(id)}`),
+  /** What was added after `after`, and whether the lesson is still being written. */
+  lessonEvents: (id: string, after: number) => req<{ status: LessonSummary['status']; events: LessonEvent[] }>(`/lessons/${encodeURIComponent(id)}/events?after=${after}`),
   deleteLesson: (id: string) => req<{ ok: true }>(`/lessons/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   savePosition: (id: string, position: { scene?: string; step?: string; chunk?: number }) =>
     req<{ ok: true }>(`/lessons/${encodeURIComponent(id)}/position`, { method: 'PUT', body: JSON.stringify(position) }),

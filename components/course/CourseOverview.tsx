@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Play, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { COURSE_WS, resumeClass, type CourseDetail } from '@liveai/protocol';
-import { connectTutor } from '@/lib/net/tutorSocket';
+import { connectTutor } from '@/lib/net/link';
 import { useT } from '@/lib/i18n';
 import { api } from '@/lib/net/api';
 import { btnCls, Card, Shell } from '../pages/Shell';
@@ -55,7 +55,7 @@ export default function CourseOverview({ id }: { id: string }) {
       sock.on(COURSE_WS.status, (m: { courseId: string; sectionId?: string; state: string }) => {
         if (m.courseId === id && m.sectionId && m.state !== 'streaming') void load();
       });
-      await sock.timeout(15000).emitWithAck(COURSE_WS.prepareAll, { courseId: id });
+      await sock.request(COURSE_WS.prepareAll, { courseId: id });
       void load();
     } catch (e) {
       setError((e as Error).message);
