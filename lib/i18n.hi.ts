@@ -325,7 +325,7 @@ export const HI: Record<string, string> = {
   "Gemini API key": "Gemini API key",
   "OpenAI API key": "OpenAI API key",
   "ElevenLabs API key": "ElevenLabs API key",
-  "Flash models are fast and cheap; Pro models write better lessons but slower.": "Flash मॉडल तेज़ और सस्ते हैं; Pro मॉडल बेहतर पाठ लिखते हैं पर धीरे।",
+  "Flash models are fast and cheap; Pro models write better lessons but slower. If the model is busy, Gemini 3.5 Flash-Lite answers instead.": "Flash मॉडल तेज़ और सस्ते हैं; Pro मॉडल बेहतर पाठ लिखते हैं पर धीरे। मॉडल व्यस्त हो तो Gemini 3.5 Flash-Lite जवाब देता है।",
   "Read from liveai-be/.env. A key saved here takes its place.": "liveai-be/.env से पढ़ी गई। यहाँ सहेजी गई key उसकी जगह लेगी।",
   "Saved · ends in {last4}": "सहेजी गई · आख़िर में {last4}",
   "From .env · ends in {last4}": ".env से · आख़िर में {last4}",

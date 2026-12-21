@@ -266,7 +266,7 @@ export default function SettingsView() {
         {s.llmProvider === 'gemini' && (
           <div className="mt-5">
             {online && <ApiKeyField id="gemini" label={t('Gemini API key')} status={keyOf('gemini')} getKeyUrl="https://aistudio.google.com/app/apikey" onChange={keyChanged} />}
-            <Field label={t('Model')} hint={t('Flash models are fast and cheap; Pro models write better lessons but slower.')}>
+            <Field label={t('Model')} hint={t('Flash models are fast and cheap; Pro models write better lessons but slower. If the model is busy, Gemini 3.5 Flash-Lite answers instead.')}>
               <input className={inputCls} list="gemini-models" value={s.geminiModel} onChange={(e) => setS({ ...s, geminiModel: e.target.value })} onBlur={() => void save({ geminiModel: s.geminiModel.trim() })} />
               <datalist id="gemini-models">
                 {(geminiModels.length ? geminiModels : GEMINI_MODELS).map((m) => (
