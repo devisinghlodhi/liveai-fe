@@ -72,35 +72,46 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (ct.includes('json') ? res.json() : res.arrayBuffer()) as Promise<T>;
 }
 
-const imageCache = new Map<string, Promise<BoardImage | null>>();
+const imageCache = new Map<string, Promise<BoardImage[]>>();
 const imageKey = (q: string, subject?: string) => `${subject?.trim().toLowerCase() ?? ''}|${q.trim().toLowerCase()}`;
+/** Addresses that did not load on this page: a site may refuse to show its pictures elsewhere, or have removed one. */
+const brokenImages = new Set<string>();
+const working = (images: BoardImage[]) => images.filter((i) => !brokenImages.has(i.url));
 
 export const api = {
-  /** A freely licensed picture for a board subject and search phrase (its public address is found once by the server). */
+  /** Freely licensed pictures for a board subject and search phrase, best first (their public addresses are found once by the server). */
   resolveImage: (q: string, subject?: string) => {
     const key = imageKey(q, subject);
     let p = imageCache.get(key);
     if (!p) {
       const params = new URLSearchParams({ q, ...(subject ? { subject } : {}) });
-      p = req<{ image: BoardImage | null }>(`/images/resolve?${params}`).then((r) => r.image, () => null);
+      p = req<{ images: BoardImage[] }>(`/images/resolve?${params}`).then((r) => r.images, () => []);
       imageCache.set(key, p);
       // looked up early and nothing came (perhaps Wikimedia was busy): ask again when the board gets there
-      void p.then((img) => !img && imageCache.delete(key));
+      void p.then((images) => !images.length && imageCache.delete(key));
     }
-    return p;
+    return p.then(working);
   },
-  /** Find a picture and load it into the browser's cache before the board needs it. */
-  preloadImage: (q: string, subject?: string) => {
+  imageBroken: (url: string) => void brokenImages.add(url),
+  /** Find a picture and load it into the browser's cache before the board needs it, passing over ones that don't load. */
+  preloadImage: async (q: string, subject?: string) => {
     if (imageCache.has(imageKey(q, subject))) return;
-    void api.resolveImage(q, subject).then((img) => {
-      if (img) new Image().src = img.url;
-    });
+    for (const { url } of await api.resolveImage(q, subject)) {
+      const ok = await new Promise<boolean>((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(true);
+        img.onerror = () => resolve(false);
+        img.src = url;
+      });
+      if (ok) return;
+      brokenImages.add(url);
+    }
   },
-  /** The learner flags a picture as wrong: the server never uses it for this subject again and answers the next best. */
+  /** The learner flags a picture as wrong: the server never uses it for this subject again and answers what is left. */
   reportImage: (q: string, subject: string | undefined, source: string) => {
-    const p = req<{ image: BoardImage | null }>('/images/report', { method: 'POST', body: JSON.stringify({ q, subject, source }) }).then((r) => r.image);
-    imageCache.set(imageKey(q, subject), p.catch(() => null));
-    return p;
+    const p = req<{ images: BoardImage[] }>('/images/report', { method: 'POST', body: JSON.stringify({ q, subject, source }) }).then((r) => r.images);
+    imageCache.set(imageKey(q, subject), p.catch(() => []));
+    return p.then(working);
   },
   health: () => req<{ ok: boolean; version: string }>('/health'),
   lessons: () => req<LessonSummary[]>('/lessons'),

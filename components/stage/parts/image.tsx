@@ -9,35 +9,51 @@ import { api } from '@/lib/net/api';
 import { useTiming, type ComponentViewProps } from '../context';
 
 const CAPTION = 46;
+/** A picture that takes longer than this gives way to the next one; the last one gets more time. */
+const SLOW_MS = 8000;
+const LAST_SLOW_MS = 20_000;
 
 /**
- * A real picture pinned to the board: found by the server from the teacher's search phrase, loaded from Wikimedia, shown with its
+ * A real picture pinned to the board: found by the server from the teacher's search phrase, loaded from its own site, shown with its
  * caption and credit, drifting very slowly (like a documentary still) so the board feels alive. While it loads
- * a soft placeholder holds its place; if nothing suitable exists or it cannot be loaded, the teacher's icon stands in. A learner who sees
+ * a soft placeholder holds its place; a picture that does not load is replaced by the next one found, and the teacher's icon stands in when none is left. A learner who sees
  * the wrong picture can flag it: the server never shows it for this subject again and the next best one fades in.
  */
 export function ImageView({ entry, box }: ComponentViewProps) {
   const { query, subject, caption, icon } = entry.props as { query: string; subject?: string; caption: string; icon?: string };
   const t = useTiming();
-  const [image, setImage] = useState<BoardImage | null | undefined>(undefined);
+  const [images, setImages] = useState<BoardImage[] | undefined>(undefined);
+  const image = images && (images[0] ?? null);
   const [loaded, setLoaded] = useState(false);
   const [reporting, setReporting] = useState(false);
   useEffect(() => {
     let live = true;
-    void api.resolveImage(query, subject).then((img) => live && setImage(img));
+    void api.resolveImage(query, subject).then((list) => live && setImages(list));
     return () => {
       live = false;
     };
   }, [query, subject]);
+
+  /** Some sites refuse to show their pictures elsewhere, or are very slow: go on to the next picture. */
+  const next = () => {
+    setLoaded(false);
+    setImages((list) => list?.slice(1));
+  };
+  const last = images?.length === 1;
+  useEffect(() => {
+    if (!image || loaded) return;
+    const timer = setTimeout(next, last ? LAST_SLOW_MS : SLOW_MS);
+    return () => clearTimeout(timer);
+  }, [image, loaded, last]);
 
   const report = () => {
     if (!image || reporting) return;
     setReporting(true);
     api
       .reportImage(query, subject, image.source)
-      .then((next) => {
+      .then((list) => {
         setLoaded(false);
-        setImage(next);
+        setImages(list);
       })
       .catch(() => undefined)
       .finally(() => setReporting(false));
@@ -62,10 +78,14 @@ export function ImageView({ entry, box }: ComponentViewProps) {
         {image ? (
           <>
             <motion.img
+              key={image.url}
               src={image.url}
               alt={caption}
               onLoad={() => setLoaded(true)}
-              onError={() => setImage(null)}
+              onError={() => {
+                api.imageBroken(image.url);
+                next();
+              }}
               className="h-full w-full object-cover"
               initial={false}
               animate={loaded ? { opacity: 1, scale: t.instant ? 1.02 : [1, 1.06] } : { opacity: 0 }}

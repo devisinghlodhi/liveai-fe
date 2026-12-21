@@ -245,7 +245,7 @@ export class TutorController {
     for (const e of events) {
       if (e.t !== 'step' || e.c !== 'image') continue;
       const { query, subject } = e.props as { query?: string; subject?: string };
-      if (query) api.preloadImage(query, subject);
+      if (query) void api.preloadImage(query, subject);
     }
   }
 
