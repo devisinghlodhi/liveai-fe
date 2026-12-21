@@ -93,13 +93,13 @@ export function useAsk(opts: { onSend: (text: string) => void; onNew: (text: str
 }
 export type Ask = ReturnType<typeof useAsk>;
 
-/** Hold to talk. */
+/** Tap and talk, or hold while talking. */
 export function MicButton({ ask, onPttDown, onPttUp }: { ask: Ask; onPttDown: () => void; onPttUp: () => void }) {
   const t = useT();
   return (
     <button
-      aria-label={t('Hold to talk')}
-      title={ask.voice.supported ? t('Hold to talk (or hold Space)') : t('Voice input is unavailable here; type instead')}
+      aria-label={ask.listening ? t('Finish speaking') : t('Tap or hold to talk')}
+      title={ask.voice.supported ? t('Tap and talk, or hold while you talk (or hold Space)') : t('Voice input is unavailable here; type instead')}
       disabled={!ask.voice.supported}
       onPointerDown={(e) => {
         e.preventDefault();

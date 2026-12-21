@@ -284,9 +284,9 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
     },
     onPttDown: () => {
       void c?.engine.unlock();
-      c?.pttDown();
+      c?.micDown();
     },
-    onPttUp: () => c?.pttUp(),
+    onPttUp: () => c?.micUp(),
     theater,
     onType: turned ? typeUpright : undefined,
   };
@@ -477,7 +477,7 @@ function EmptyBoard({ compact }: { compact: boolean }) {
 /** Under the empty board of a phone: how to begin. */
 function PhoneHint() {
   const t = useT();
-  return <p className="px-6 pt-4 text-center text-sm text-[var(--muted)]">{useTouch() ? t('Type your question, or hold the microphone and speak. Try “Explain how DNS works”.') : t('Hold Space and ask out loud, or type below. Try “Explain how DNS works”.')}</p>;
+  return <p className="px-6 pt-4 text-center text-sm text-[var(--muted)]">{useTouch() ? t('Type your question, or tap the microphone and speak. Try “Explain how DNS works”.') : t('Hold Space and ask out loud, or type below. Try “Explain how DNS works”.')}</p>;
 }
 
 function StatusPill({ onMute }: { onMute: () => void }) {

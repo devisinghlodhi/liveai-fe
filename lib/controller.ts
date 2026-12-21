@@ -42,6 +42,9 @@ const FOLLOW_MS = 1500;
 const get = () => useTutor.getState();
 const set = useTutor.setState;
 
+/** A press on the microphone shorter than this is a tap. */
+const TAP_MS = 400;
+
 /** Wires the player engine, TTS, voice input, the API connection and the offline demo source. One per page. */
 export class TutorController {
   readonly audio = new AudioOut();
@@ -105,7 +108,7 @@ export class TutorController {
       onFinal: (text, low) => this.onTranscript(text, low),
       onError: (code, message) => {
         set((s) => ({ voice: { ...s.voice, error: message, supported: code !== 'unsupported' && s.voice.supported } }));
-        notify(message, 'warn', undefined, 9000);
+        notify(tr(message), 'warn', undefined, 9000);
       },
     });
   }
@@ -438,8 +441,26 @@ export class TutorController {
     if (!this.voice.start()) {
       set((s) => ({ voice: { ...s.voice, active: false } }));
       this.engine.pttCancel();
-    } else void this.mic.start();
+    } else if (!window.matchMedia('(pointer: coarse)').matches) void this.mic.start(); // phones give the microphone to one listener only: the level meter would leave speech recognition deaf
   }
+
+  /** The microphone button: hold it while talking, or tap it and just talk (tap again to finish early). */
+  micDown() {
+    if (this.voice.isActive) {
+      this.micAt = 0;
+      return this.voice.stop();
+    }
+    this.micAt = Date.now();
+    this.pttDown();
+  }
+  micUp() {
+    if (!this.micAt) return;
+    // let go before the microphone was even open (the permission question): that was no hold either
+    if (Date.now() - this.micAt < TAP_MS || !this.voice.ready) this.voice.listenHandsFree();
+    else this.pttUp();
+    this.micAt = 0;
+  }
+  private micAt = 0;
 
   pttUp() {
     if (this.voice.isActive) this.voice.stop();
