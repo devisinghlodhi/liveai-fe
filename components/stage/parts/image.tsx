@@ -11,9 +11,9 @@ import { useTiming, type ComponentViewProps } from '../context';
 const CAPTION = 46;
 
 /**
- * A real picture pinned to the board: found by the server from the teacher's search phrase, shown with its
+ * A real picture pinned to the board: found by the server from the teacher's search phrase, loaded from Wikimedia, shown with its
  * caption and credit, drifting very slowly (like a documentary still) so the board feels alive. While it loads
- * a soft placeholder holds its place; if nothing suitable exists the teacher's icon stands in. A learner who sees
+ * a soft placeholder holds its place; if nothing suitable exists or it cannot be loaded, the teacher's icon stands in. A learner who sees
  * the wrong picture can flag it: the server never shows it for this subject again and the next best one fades in.
  */
 export function ImageView({ entry, box }: ComponentViewProps) {
@@ -62,9 +62,10 @@ export function ImageView({ entry, box }: ComponentViewProps) {
         {image ? (
           <>
             <motion.img
-              src={api.imageUrl(image.file)}
+              src={image.url}
               alt={caption}
               onLoad={() => setLoaded(true)}
+              onError={() => setImage(null)}
               className="h-full w-full object-cover"
               initial={false}
               animate={loaded ? { opacity: 1, scale: t.instant ? 1.02 : [1, 1.06] } : { opacity: 0 }}

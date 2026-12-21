@@ -76,7 +76,7 @@ const imageCache = new Map<string, Promise<BoardImage | null>>();
 const imageKey = (q: string, subject?: string) => `${subject?.trim().toLowerCase() ?? ''}|${q.trim().toLowerCase()}`;
 
 export const api = {
-  /** A freely licensed picture for a board subject and search phrase (found once on the server, then cached). */
+  /** A freely licensed picture for a board subject and search phrase (its public address is found once by the server). */
   resolveImage: (q: string, subject?: string) => {
     const key = imageKey(q, subject);
     let p = imageCache.get(key);
@@ -84,8 +84,17 @@ export const api = {
       const params = new URLSearchParams({ q, ...(subject ? { subject } : {}) });
       p = req<{ image: BoardImage | null }>(`/images/resolve?${params}`).then((r) => r.image, () => null);
       imageCache.set(key, p);
+      // looked up early and nothing came (perhaps Wikimedia was busy): ask again when the board gets there
+      void p.then((img) => !img && imageCache.delete(key));
     }
     return p;
+  },
+  /** Find a picture and load it into the browser's cache before the board needs it. */
+  preloadImage: (q: string, subject?: string) => {
+    if (imageCache.has(imageKey(q, subject))) return;
+    void api.resolveImage(q, subject).then((img) => {
+      if (img) new Image().src = img.url;
+    });
   },
   /** The learner flags a picture as wrong: the server never uses it for this subject again and answers the next best. */
   reportImage: (q: string, subject: string | undefined, source: string) => {
@@ -93,7 +102,6 @@ export const api = {
     imageCache.set(imageKey(q, subject), p.catch(() => null));
     return p;
   },
-  imageUrl: (file: string) => `${API_URL}/images/file/${encodeURIComponent(file)}`,
   health: () => req<{ ok: boolean; version: string }>('/health'),
   lessons: () => req<LessonSummary[]>('/lessons'),
   lesson: (id: string) => req<{ lesson: LessonSummary; events: LessonEvent[] }>(`/lessons/${encodeURIComponent(id)}`),

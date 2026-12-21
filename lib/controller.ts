@@ -240,6 +240,15 @@ export class TutorController {
 
   /* ------------------------------------------------------------- events */
 
+  /** Find pictures as soon as their step is known: searching takes seconds, and the teacher is usually still on earlier steps. */
+  private preloadPictures(events: LessonEvent[]) {
+    for (const e of events) {
+      if (e.t !== 'step' || e.c !== 'image') continue;
+      const { query, subject } = e.props as { query?: string; subject?: string };
+      if (query) api.preloadImage(query, subject);
+    }
+  }
+
   private setEvents(lessonId: string, events: LessonEvent[], generating: boolean) {
     const sorted = dedupeBySeq(events);
     const timeline = buildTimeline(sorted);
@@ -259,6 +268,7 @@ export class TutorController {
     if (e.t === 'intent' && this.pendingAsk?.mode === 'followup' && (e.kind === 'redirect' || e.kind === 'lesson')) {
       this.engine.cancelAsideWait();
     }
+    this.preloadPictures([e]);
     this.setEvents(s.lessonId!, [...s.events, e], s.generating);
     set((st) => ({ metrics: { ...st.metrics, events: st.events.length } }));
   }
@@ -465,6 +475,7 @@ export class TutorController {
     try {
       const { lesson, events } = await api.lesson(id);
       if (this.disposed) return; // the classroom closed while this loaded
+      this.preloadPictures(events);
       const tl = buildTimeline(dedupeBySeq(events));
       set({ source: 'socket', lessonId: id, events: dedupeBySeq(events), timeline: tl, generating: lesson.status === 'generating', error: null });
       if (!opts.inCourse) this.syncUrl();
