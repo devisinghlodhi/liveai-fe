@@ -282,15 +282,15 @@ export function Notices() {
   const notices = useTutor((s) => s.notices);
   const t = useT();
   return (
-    <div className="pointer-events-none fixed right-4 top-16 z-50 flex w-96 flex-col gap-2">
+    <div className="pointer-events-none fixed inset-x-0 top-16 z-50 mx-auto flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2">
       <AnimatePresence>
         {notices.map((n: Notice) => (
           <motion.div
             key={n.id}
             layout
-            initial={{ opacity: 0, x: 30, scale: 0.96 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, x: 30, scale: 0.96 }}
+            initial={{ opacity: 0, y: -20, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -20, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 420, damping: 34 }}
             className="glass pointer-events-auto relative flex items-start gap-3 overflow-hidden rounded-2xl py-3 pl-5 pr-4 text-sm"
           >
