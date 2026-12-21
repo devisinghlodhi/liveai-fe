@@ -7,6 +7,7 @@ const workspace = path.resolve(process.cwd(), '..');
 const root = existsSync(path.join(workspace, 'pnpm-workspace.yaml')) ? workspace : process.cwd();
 
 const nextConfig: NextConfig = {
+  devIndicators: false, // the round "N" badge covers buttons on phones; errors still show
   experimental: {
     agentFeedback: true,
   },
