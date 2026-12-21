@@ -42,6 +42,8 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
   const stacked = mode === 'stacked' && !theater;
   /** Phones: cards and prompts sit beside the board in normal size, as the board itself is drawn too small there. */
   const compact = stacked || theater;
+  /** Off unless asked for, but without sound the words must be somewhere. */
+  const captions = settings.captions || s.muted || s.ttsMode === 'captions';
   // the app language comes with the server settings once they load
   useEffect(() => setUiLanguage(settings.uiLanguage), [settings.uiLanguage]);
 
@@ -256,7 +258,7 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
     player: player,
     timeline: timeline,
     speed: settings.speed,
-    captions: settings.captions,
+    captions,
     generating: s.generating,
     hasLesson: hasLesson,
     inputRef: askInput,
@@ -369,7 +371,7 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
             />
             {!stacked && !(theater && dockFocus) && (
               <motion.div className="pointer-events-none absolute inset-x-0 z-20" animate={{ bottom: theater ? (dockOpen && hasLesson ? 112 : 14) : dockOpen && hasLesson ? 132 : 72 }} transition={{ duration: 0.25 }}>
-                <Captions player={player} show={settings.captions && !(theater && prompting)} size={theater ? 'small' : 'normal'} />
+                <Captions player={player} show={captions && !(theater && prompting)} size={theater ? 'small' : 'normal'} />
               </motion.div>
             )}
             {stacked && hasLesson && !needsStart && <TheaterButton onClick={() => void enterTheater()} />}
@@ -415,7 +417,7 @@ export default function TutorApp({ initialLesson, initialCourse, initialClass, i
               {prompting ? (
                 <div className={`theme-${settings.theme} flex min-h-0 flex-1 justify-center overflow-y-auto p-3 *:h-fit`}>{prompts}</div>
               ) : (
-                settings.captions && hasLesson && (
+                captions && hasLesson && (
                   <div className="scroll-thin flex h-[5.25rem] shrink-0 items-center justify-center overflow-y-auto pt-1">
                     <Captions player={player} show size="inline" />
                   </div>
