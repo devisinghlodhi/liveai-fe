@@ -1,5 +1,10 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { NextConfig } from 'next';
+
+// the pnpm workspace root, so @liveai/* packages resolve; on its own (Vercel) this folder is the root
+const workspace = path.resolve(process.cwd(), '..');
+const root = existsSync(path.join(workspace, 'pnpm-workspace.yaml')) ? workspace : process.cwd();
 
 const nextConfig: NextConfig = {
   experimental: {
@@ -8,8 +13,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
-    // the pnpm workspace root, so @liveai/* packages resolve
-    root: path.resolve(process.cwd(), '..'),
+    root,
     rules: {
       '*.css': {
         loaders: ['@tailwindcss/turbopack'],
