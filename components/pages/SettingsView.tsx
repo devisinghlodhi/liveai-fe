@@ -27,6 +27,7 @@ import { setUiLanguage, useT } from '@/lib/i18n';
 const SETTINGS_KEY = 'liveai.settings';
 
 const PROVIDER_INFO: Record<(typeof LLM_PROVIDERS)[number], { name: string; hint: string }> = {
+  default: { name: 'Default (free)', hint: 'Ready to use, no key needed. To use another model, choose it here and add your own key.' },
   'claude-agent-sdk': { name: 'Claude (your Claude Code login)', hint: 'Uses your subscription through the Claude Agent SDK. Run `claude` once and log in.' },
   'anthropic-api': { name: 'Claude API key', hint: 'Claude with your own API key, added below. Billed per token.' },
   'openai-compatible': { name: 'OpenAI-compatible', hint: 'OpenAI, OpenRouter, Ollama or LM Studio: a base URL, a model and, if needed, a key.' },
@@ -220,11 +221,11 @@ export default function SettingsView() {
                     <span className="text-[var(--muted)]">{t('checking…')}</span>
                   ) : st?.ok ? (
                     <>
-                      <CheckCircle2 size={13} className="text-emerald-400" /> <span className="text-emerald-300">{st.detail ?? t('ready')}</span>
+                      <CheckCircle2 size={13} className="text-emerald-400" /> <span className="text-emerald-300">{t(st.detail ?? 'ready')}</span>
                     </>
                   ) : (
                     <>
-                      <CircleAlert size={13} className="text-amber-400" /> <span className="text-amber-300">{st?.detail ?? t('not available')}</span>
+                      <CircleAlert size={13} className="text-amber-400" /> <span className="text-amber-300">{t(st?.detail ?? 'not available')}</span>
                     </>
                   )}
                 </p>

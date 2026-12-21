@@ -313,7 +313,7 @@ export class TutorController {
           : err.action === 'continue' && err.lessonId
             ? { label: 'Continue generating', run: () => this.continueGenerating(err.lessonId!) }
             : undefined;
-    notify(err.message, 'error', action, 15000);
+    notify(tr(err.message), 'error', action, 15000);
     if (this.engine.status === 'thinking') {
       // keep whatever already played; if nothing is playable, show the error state
       const st = this.engine.status;

@@ -148,6 +148,11 @@ export default function CourseWizard() {
         if (!r.ok) throw new Error(r.message);
         courseRef.current = r.courseId as string;
         setCourseId(r.courseId as string);
+        if (r.saved) {
+          // the same course was planned before: it is ready, and nothing will stream
+          await loadDetail(r.courseId as string);
+          setPlan((p) => ({ ...p, status: 'done' }));
+        }
       } else {
         const ack = await s.request(mode === 'regenerate' ? COURSE_WS.regenerate : COURSE_WS.continuePlan, { courseId: courseRef.current, note: note.trim() || undefined });
         if (!ack.ok) throw new Error(ack.message);
@@ -381,7 +386,7 @@ export default function CourseWizard() {
 
           {plan.status === 'error' && (
             <div className="flex flex-wrap items-center gap-3 rounded-xl border border-red-800/60 bg-red-950/40 px-4 py-3 text-sm text-red-200">
-              <span className="flex-1">{plan.error?.message ?? t('The plan could not be finished.')}</span>
+              <span className="flex-1">{t(plan.error?.message ?? 'The plan could not be finished.')}</span>
               {plan.error?.action === 'switch_provider' && (
                 <Link className={btnCls} href="/settings">
                   {t('Switch provider')}

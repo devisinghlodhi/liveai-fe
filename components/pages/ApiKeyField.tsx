@@ -8,7 +8,7 @@ import { useT } from '@/lib/i18n';
 import { btnCls, inputCls } from './Shell';
 
 /**
- * Paste, test and remove one API key. The key goes to the local API, which stores it encrypted;
+ * Paste, test and remove one API key. The key goes to the tutor API, which stores it encrypted for this browser's learner;
  * it is never sent back, so the field shows only where the key in use comes from and its last four characters.
  */
 export function ApiKeyField({
@@ -125,7 +125,7 @@ export function ApiKeyField({
         </p>
       )}
       <p className="mt-1 text-xs text-[var(--muted)]">
-        {t('Stored encrypted on this computer and never shown again.')}{' '}
+        {t('Only for this browser. Stored encrypted and never shown again.')}{' '}
         {getKeyUrl && (
           <a className="underline decoration-dotted underline-offset-2 hover:text-[var(--text)]" href={getKeyUrl} target="_blank" rel="noreferrer noopener">
             {t('Get a key')}

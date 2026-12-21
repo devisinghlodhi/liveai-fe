@@ -1,7 +1,7 @@
 'use client';
 
 import { COURSE_WS, WS } from '@liveai/protocol';
-import { API_URL, getToken, needSignIn } from './api';
+import { API_URL, authHeaders, getToken, needSignIn } from './api';
 
 const SESSION_KEY = 'liveai.sessionId';
 const RETRY_MS = 3000;
@@ -60,8 +60,7 @@ export class TutorLink {
     if (this.closed) return;
     if (this.timer) clearTimeout(this.timer);
     try {
-      const token = await getToken();
-      const res = await fetch(`${API_URL}/settings`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+      const res = await fetch(`${API_URL}/settings`, { headers: await authHeaders() });
       if (res.status === 401) {
         await getToken(true);
         void needSignIn();
@@ -110,10 +109,9 @@ export class TutorLink {
   }
 
   private async read(reply: Reply, payload: unknown, onAck: (a: Ack) => void) {
-    const token = await getToken();
     const res = await fetch(`${API_URL}/tutor/run`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      headers: { 'content-type': 'application/json', ...(await authHeaders()) },
       body: JSON.stringify({ sessionId: sessionId(), action: reply.action, payload }),
       signal: reply.abort.signal,
     }).catch((e: Error) => {

@@ -23,6 +23,37 @@ export function getToken(force = false): Promise<string | null> {
   return tokenPromise;
 }
 
+const LEARNER_KEY = 'liveai.learner';
+let learnerToken: string | null = null;
+
+/**
+ * This browser's own token: the API keeps a separate library, courses, settings and keys for each. It is the only way
+ * back to them, so it is never shown, logged or put in an address.
+ */
+function getLearner(): string {
+  if (learnerToken) return learnerToken;
+  try {
+    learnerToken = localStorage.getItem(LEARNER_KEY);
+  } catch {
+    /* storage is blocked: a space for this visit only */
+  }
+  if (!learnerToken || !/^[\w-]{32,128}$/.test(learnerToken)) {
+    learnerToken = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('');
+    try {
+      localStorage.setItem(LEARNER_KEY, learnerToken);
+    } catch {
+      /* see above */
+    }
+  }
+  return learnerToken;
+}
+
+/** Who is asking: sent with every request to the API. */
+export async function authHeaders(): Promise<Record<string, string>> {
+  const token = await getToken();
+  return { 'x-learner': getLearner(), ...(token ? { authorization: `Bearer ${token}` } : {}) };
+}
+
 /** Ask for the password if the API uses one. */
 export async function needSignIn(): Promise<boolean> {
   const status = await fetch(`${API_URL}/auth/status`, { cache: 'no-store' })
@@ -49,10 +80,9 @@ export class ApiError extends Error {
 }
 
 async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = await getToken();
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(init.headers ?? {}) },
+    headers: { 'content-type': 'application/json', ...(await authHeaders()), ...(init.headers ?? {}) },
   });
   if (res.status === 401) {
     await getToken(true); // the API restarted with a new token, or the sign-in ran out
@@ -143,11 +173,10 @@ export const api = {
   tts: (body: { text: string; voice: string; speed: number; lang: string; provider: string }) =>
     req<ArrayBuffer>('/tts', { method: 'POST', body: JSON.stringify(body) }),
   stt: async (audio: Blob, lang: string) => {
-    const token = await getToken();
     const res = await fetch(`${API_URL}/stt?lang=${encodeURIComponent(lang)}`, {
       method: 'POST',
       body: audio,
-      headers: { 'content-type': audio.type || 'audio/webm', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      headers: { 'content-type': audio.type || 'audio/webm', ...(await authHeaders()) },
     });
     if (!res.ok) throw new ApiError(res.status, 'speech-to-text failed');
     return (await res.json()) as { text: string };
