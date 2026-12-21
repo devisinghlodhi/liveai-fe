@@ -1,6 +1,7 @@
 import type { ApiKeyId, ApiKeyStatus, BoardImage, ClassPatch, CourseClassInfo, CourseDetail, CourseSummary, FocusSuggestions, LessonEvent, LessonSummary, ProviderHealth, Settings, SettingsPatch } from '@liveai/protocol';
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://127.0.0.1:4000';
+// a slash at the end would make every address start with //, which the host redirects and the browser then blocks
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://127.0.0.1:4000').trim().replace(/\/+$/, '');
 
 const SIGN_IN_KEY = 'liveai.signIn';
 /** Fired when the API wants a sign-in; the gate in the layout listens. */
