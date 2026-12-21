@@ -128,7 +128,7 @@ export default function HomeView() {
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
                 aria-label={t('What would you like explained?')}
-                className="h-12 w-full bg-transparent px-2 text-lg outline-none focus-visible:shadow-none"
+                className="h-12 w-full bg-transparent px-2 bare-field text-lg outline-none"
               />
               {!topic && <CyclingHint items={[t('What would you like explained?'), ...EXAMPLES[family]]} />}
             </div>

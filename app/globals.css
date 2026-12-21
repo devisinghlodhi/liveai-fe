@@ -272,6 +272,10 @@ body::after {
   outline: none;
   box-shadow: var(--glow-sm);
 }
+/* a field inside a box that lights up itself: only the text and the cursor */
+.bare-field:focus-visible {
+  box-shadow: none;
+}
 
 .font-hand {
   font-family: var(--font-kalam), var(--font-noto-deva), cursive;

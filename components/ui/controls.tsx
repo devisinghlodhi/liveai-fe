@@ -141,7 +141,7 @@ export function AskField({ ask, inputRef, canNew, tabbable, onClose }: { ask: As
   const touch = useTouch();
   const { text, listening } = ask;
   return (
-    <div className="flex items-center gap-1.5 rounded-full bg-black/25 p-1">
+    <div className="flex items-center gap-1.5 rounded-full bg-black/25 p-1 transition-shadow has-[input:focus-visible]:shadow-[var(--glow-sm)]">
       <input
         ref={inputRef}
         tabIndex={tabbable ? 0 : -1}
@@ -162,7 +162,7 @@ export function AskField({ ask, inputRef, canNew, tabbable, onClose }: { ask: As
             onClose();
           }
         }}
-        className={`h-10 min-w-0 flex-1 bg-transparent px-3 text-[15px] outline-none pointer-coarse:text-base placeholder:text-[var(--muted)] ${listening ? 'italic text-[var(--muted)]' : ''}`}
+        className={`bare-field h-10 min-w-0 flex-1 bg-transparent px-3 text-[15px] outline-none pointer-coarse:text-base placeholder:text-[var(--muted)] ${listening ? 'italic text-[var(--muted)]' : ''}`}
       />
       {canNew && text.trim() && (
         <button tabIndex={tabbable ? 0 : -1} onClick={() => ask.send(true)} title={t('Start a new lesson on this (Shift+Enter)')} className="h-10 shrink-0 rounded-full px-3 text-sm text-[var(--muted)] hover:bg-white/10">
